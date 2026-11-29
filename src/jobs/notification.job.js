@@ -61,9 +61,14 @@ const getRandomMessage = () => {
     ];
 };
 
+/**
+ * Starts the discovery notification schedule.
+ *
+ * @returns {object} Scheduled task that can be stopped during shutdown.
+ */
 export const startNotificationJobs = () => {
     // يعمل كل يوم الساعة 11:00 صباحًا بتوقيت عدن
-    cron.schedule(
+    const task = cron.schedule(
         "0 11 * * *",
         async () => {
             console.log(
@@ -139,4 +144,5 @@ export const startNotificationJobs = () => {
     );
 
     console.log("Notification jobs started - Every 3 days at 11:00 AM");
+    return task;
 };

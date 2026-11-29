@@ -2,9 +2,14 @@ import cron from "node-cron";
 import {supabase} from "../config/supabase.js";
 import {sendPendingAppointmentsNotification} from "../services/notification.service.js";
 
+/**
+ * Starts the hourly pending-appointment reminder schedule.
+ *
+ * @returns {object} Scheduled task that can be stopped during shutdown.
+ */
 export const startAppointmentNotificationJobs = () => {
     // فحص الحجوزات المعلقة كل ساعة
-    cron.schedule(
+    const task = cron.schedule(
         "0 * * * *",
         async () => {
             console.log(
@@ -92,4 +97,5 @@ export const startAppointmentNotificationJobs = () => {
     );
 
     console.log("Appointment notification jobs started - Every hour");
+    return task;
 };

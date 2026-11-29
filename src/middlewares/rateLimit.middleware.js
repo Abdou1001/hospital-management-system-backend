@@ -33,6 +33,18 @@ export const otpRateLimit = rateLimit({
     legacyHeaders: false,
 });
 
+// @Desc Limit appointment creation attempts per client IP
+export const appointmentCreateRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    message: {
+        status: "fail",
+        message: "تم تجاوز الحد المسموح لإنشاء الحجوزات، حاول لاحقاً",
+    },
+    standardHeaders: true,
+    legacyHeaders: false,
+});
+
 // For APIs
 export const apiRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,

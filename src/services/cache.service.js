@@ -90,11 +90,17 @@ export const deleteByPattern = async (pattern) => {
     }
 
     try {
-        const keys = await withTimeout(redis.keys(pattern));
+        let cursor = "0";
 
-        if (keys.length > 0) {
-            await withTimeout(redis.del(...keys));
-        }
+        // 1. Scan incrementally so cache invalidation never blocks Redis with KEYS.
+        do {
+            const [nextCursor, keys] = await withTimeout(
+                redis.scan(cursor, "MATCH", pattern, "COUNT", 100),
+            );
+            cursor = nextCursor;
+
+            if (keys.length > 0) await withTimeout(redis.del(...keys));
+        } while (cursor !== "0");
     } catch (err) {
         console.error(
             `[Cache] deleteByPattern failed for pattern "${pattern}":`,

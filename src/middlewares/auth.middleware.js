@@ -3,6 +3,20 @@ import AsyncHandler from "express-async-handler";
 import ApiError from "../utils/ApiError.js";
 import jwt from "jsonwebtoken";
 
+/**
+ * Rejects accounts that are no longer active in the database.
+ *
+ * @param {object} user - Authenticated database user.
+ * @param {Function} next - Express error callback.
+ * @returns {boolean} Whether the account is active.
+ */
+const ensureActiveAccount = (user, next) => {
+    if (user.is_active === "active") return true;
+
+    next(new ApiError("الحساب موقف من الإدارة، يرجى التواصل مع الإدارة", 401));
+    return false;
+};
+
 // ============================================================
 // Protect routes and check if user logged in
 // @Route Middleware
@@ -44,7 +58,10 @@ export const protect = AsyncHandler(async (req, res, next) => {
         }
     }
 
-    // Save user in request
+    // 3. Reject disabled accounts even when their JWT is still valid.
+    if (!ensureActiveAccount(user, next)) return;
+
+    // 4. Save user in request
     req.user = user;
 
     next();
@@ -95,7 +112,10 @@ export const optionalProtect = AsyncHandler(async (req, res, next) => {
         }
     }
 
-    // Save user in request
+    // 3. Reject disabled accounts even when their JWT is still valid.
+    if (!ensureActiveAccount(user, next)) return;
+
+    // 4. Save user in request
     req.user = user;
 
     next();

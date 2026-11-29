@@ -4,7 +4,7 @@ services:
         container_name: hospital-backend
 
         ports:
-            - "5175:5175"
+            - "127.0.0.1:5175:5175"
 
         env_file:
             - .env
@@ -18,8 +18,8 @@ services:
         image: redis:8-alpine
         container_name: hospital-redis
 
-        ports:
-            - "6379:6379"
+        expose:
+            - "6379"
 
         restart: unless-stopped
 

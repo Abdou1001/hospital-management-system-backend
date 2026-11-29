@@ -1,0 +1,144 @@
+import {supabase} from "../../config/supabase.js";
+import {sendNotificationToUser} from "../notification.service.js";
+import ApiError from "../../utils/ApiError.js";
+import {
+    formatAppointment,
+    invalidateAppointmentCache,
+    selectStatment,
+} from "./appointment.helpers.js";
+import {assertReceptionAppointmentAccess} from "./receptionAuthorization.service.js";
+
+/** Changes an appointment status after Reception department authorization. */
+export const changeAppointmentStatus = async ({id, status, admin_notes, user}) => {
+    const allowedStatuses = ["pending", "approved", "rejected", "cancelled"];
+
+    if (!allowedStatuses.includes(status))
+        throw new ApiError("حالة الحجز غير صحيحة", 400);
+
+    const {data: appointment, error} = await supabase
+        .from("appointment")
+        .select(selectStatment)
+        .eq("appointment_id", id)
+        .single();
+
+    if (!appointment || error) throw new ApiError("الحجز غير موجود", 404);
+
+    await assertReceptionAppointmentAccess(appointment, user);
+
+    if (appointment.status === "cancelled")
+        throw new ApiError("لا يمكن تعديل حالة حجز ملغي", 400);
+    if (appointment.status === status)
+        throw new ApiError("الحجز بهذه الحالة بالفعل", 400);
+
+    if (status === "approved") {
+        // 1. Authorize and transition the pending reservation under PostgreSQL row locks.
+        const {error: approvalError} = await supabase.rpc(
+            "approve_appointment_with_lock",
+            {
+                p_appointment_id: Number(id),
+                p_actor_user_id: user.user_id,
+            },
+        );
+
+        if (approvalError?.message?.includes("APPOINTMENT_ACCESS_DENIED"))
+            throw new ApiError("ليس لديك صلاحية لإدارة هذا الحجز", 403);
+        if (approvalError?.message?.includes("APPOINTMENT_NOT_FOUND"))
+            throw new ApiError("الحجز غير موجود", 404);
+        if (approvalError?.message?.includes("APPOINTMENT_NOT_PENDING"))
+            throw new ApiError("لا يمكن اعتماد حجز تمت مراجعته", 400);
+        if (approvalError?.message?.includes("APPOINTMENT_SCHEDULE_UNAVAILABLE"))
+            throw new ApiError("هذا الدوام غير متاح حالياً", 400);
+        if (approvalError)
+            throw new ApiError("حدث خطأ أثناء اعتماد الحجز، حاول مرة أخرى", 500);
+    }
+
+    // 2. Persist notes only after the protected status transition succeeds.
+    const updatePayload = status === "approved" ? {admin_notes} : {status, admin_notes};
+    const {data: changedAppointment, error: changeError} = await supabase
+        .from("appointment")
+        .update(updatePayload)
+        .eq("appointment_id", id)
+        .eq("status", status)
+        .select(selectStatment)
+        .single();
+
+    if (!changedAppointment || changeError)
+        throw new ApiError("حدث خطأ أثناء تحديث حالة الحجز", 400);
+
+    await invalidateAppointmentCache(
+        changedAppointment?.appointment_date || appointment?.appointment_date,
+    );
+
+    try {
+        await sendNotificationToUser({
+            userId: changedAppointment.user_id,
+            title:
+                status === "approved"
+                    ? "تم قبول حجزك مع الطبيب"
+                    : status === "rejected"
+                      ? "تم رفض حجزك"
+                      : status === "cancelled"
+                        ? "تم إلغاء حجزك"
+                        : "تم تحديث حالة حجزك",
+            message:
+                status === "approved"
+                    ? "تم تأكيد موعدك مع الطبيب، احضر سند الدفع لتأكيد الدفع عند الاستقبال"
+                    : status === "rejected"
+                      ? "نعتذر، تم رفض حجزك. يرجى مراجعة تفاصيل الموعد، وحافظ على سند الدفع حتى تستطيع إعادة الحجز أو الحضور لاسترجاع المبلغ"
+                      : status === "cancelled"
+                        ? "تم إلغاء موعدك، يرجى مراجعة تفاصيل الحجز"
+                        : "تم تحديث حالة حجزك",
+            type: "appointment",
+            data: {
+                appointment_id: changedAppointment.appointment_id,
+                status,
+            },
+        });
+    } catch (error) {
+        console.error("هناك مشكلة في ارسال الاشعارات:", error);
+    }
+
+    await formatAppointment(changedAppointment);
+
+    return changedAppointment;
+};
+
+/** Cancels a user's appointment after Reception department authorization. */
+export const cancelUserAppointment = async ({id, userId, user}) => {
+    const {data: appointment, error} = await supabase
+        .from("appointment")
+        .select(selectStatment)
+        .eq("appointment_id", id)
+        .eq("user_id", userId)
+        .single();
+
+    if (!appointment || error) throw new ApiError("الحجز غير موجود", 404);
+
+    await assertReceptionAppointmentAccess(appointment, user);
+
+    if (
+        appointment.status === "approved" ||
+        appointment.status === "rejected"
+    ) {
+        throw new ApiError("لا يمكن تعديل الحجز بعد مراجعته", 400);
+    }
+
+    if (appointment.status === "cancelled")
+        throw new ApiError("تم إلغاء الحجز مسبقاً", 400);
+
+    const {data: cancelledAppointment, error: cancelError} = await supabase
+        .from("appointment")
+        .update({status: "cancelled"})
+        .eq("appointment_id", id)
+        .select(selectStatment)
+        .single();
+
+    if (!cancelledAppointment || cancelError)
+        throw new ApiError("حدث خطأ أثناء إلغاء الحجز", 400);
+
+    await invalidateAppointmentCache(
+        cancelledAppointment?.appointment_date || appointment?.appointment_date,
+    );
+
+    return cancelledAppointment;
+};

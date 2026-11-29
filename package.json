@@ -4,7 +4,8 @@
     "type": "module",
     "scripts": {
         "dev": "nodemon src/server.js",
-        "start": "node src/server.js"
+        "start": "node src/server.js",
+        "test": "node --test test/"
     },
     "keywords": [],
     "author": "",
@@ -24,13 +25,16 @@
         "express-async-handler": "^1.2.0",
         "express-rate-limit": "^8.5.2",
         "helmet": "^8.2.0",
+        "hpp": "^0.2.3",
         "ioredis": "^5.11.1",
         "jsonwebtoken": "^9.0.3",
         "multer": "^2.2.0",
         "node-cron": "^4.6.0",
-        "nodemailer": "^8.0.9",
-        "nodemon": "^3.1.14",
+        "nodemailer": "^10.6.1",
         "sharp": "^0.35.3",
         "zod": "^4.4.3"
+    },
+    "devDependencies": {
+        "nodemon": "^3.1.14"
     }
 }

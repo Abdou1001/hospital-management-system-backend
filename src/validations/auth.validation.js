@@ -146,6 +146,12 @@ export const resendOTPSchema = z.object({
 });
 
 /* =========================
+   Resend Change Phone OTP Validation
+========================= */
+
+export const resendChangePhoneOTPSchema = z.object({});
+
+/* =========================
    Change Phone Number Validation
 ========================= */
 

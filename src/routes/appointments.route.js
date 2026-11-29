@@ -1,22 +1,17 @@
 import express from "express";
 import {validate} from "../middlewares/validation.middleware.js";
 import {allowedTo, protect} from "../middlewares/auth.middleware.js";
-import {
-    cancelAppointment,
-    changeAppointmentsStatus,
-    createAppointment,
-    getAppointmentsInfo,
-    getMyAppointments,
-    getOneAppointmentInfo,
-    getPendingAppointments,
-    updateAppointment,
-} from "../controller/appointments.controller.js";
+import {getAppointmentsInfo, getMyAppointments, getOneAppointmentInfo, getPendingAppointments} from "../controller/appointments/read.controller.js";
+import {createAppointment} from "../controller/appointments/create.controller.js";
+import {updateAppointment} from "../controller/appointments/update.controller.js";
+import {cancelAppointment, changeAppointmentsStatus} from "../controller/appointments/status.controller.js";
 import {
     changeAppointmentsStatusSchema,
     insertAppointmentSchema,
     updateAppointmentSchema,
 } from "../validations/appointments.validation.js";
 import {uploadSingleImage} from "../middlewares/upload.middleware.js";
+import {appointmentCreateRateLimit} from "../middlewares/rateLimit.middleware.js";
 
 // api/appointments/{router}
 
@@ -27,6 +22,7 @@ router
     .post(
         "/",
         protect,
+        appointmentCreateRateLimit,
         uploadSingleImage("payment_receipt"),
         validate(insertAppointmentSchema),
         createAppointment,

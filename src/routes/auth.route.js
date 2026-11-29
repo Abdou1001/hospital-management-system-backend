@@ -1,19 +1,27 @@
 import express from "express";
 import {
     adminLogin,
-    changePhoneNumber,
-    forgetPassword,
-    getMe,
     login,
     logout,
+} from "../controller/auth/login.controller.js";
+import {
     register,
-    resendChangePhoneOTP,
+} from "../controller/auth/register.controller.js";
+import {
     resendOTP,
-    resetPassword,
-    verifyChangePhoneNumber,
-    verifyPasswordResetCode,
     verifyPhoneOTP,
-} from "../controller/auth.controller.js";
+} from "../controller/auth/otp.controller.js";
+import {getMe} from "../controller/auth/account.controller.js";
+import {
+    changePhoneNumber,
+    resendChangePhoneOTP,
+    verifyChangePhoneNumber,
+} from "../controller/auth/phone.controller.js";
+import {
+    forgetPassword,
+    resetPassword,
+    verifyPasswordResetCode,
+} from "../controller/auth/password.controller.js";
 import {
     loginSchema,
     registerSchema,
@@ -22,7 +30,9 @@ import {
     resetPasswordSchema,
     verifyPhoneOTPSchema,
     changePhoneNumberSchema,
+    resendChangePhoneOTPSchema,
     verifyChangePhoneNumberSchema,
+    resendOTPSchema,
 } from "../validations/auth.validation.js";
 import {validate} from "../middlewares/validation.middleware.js";
 import {
@@ -52,7 +62,7 @@ router.post(
 );
 
 // Resend OTP
-router.post("/resend-otp", otpRateLimit, resendOTP);
+router.post("/resend-otp", otpRateLimit, validate(resendOTPSchema), resendOTP);
 
 // Logout
 router.post("/logout", logout);
@@ -80,6 +90,7 @@ router.post(
     "/resend-change-phone-otp",
     protect,
     otpRateLimit,
+    validate(resendChangePhoneOTPSchema),
     resendChangePhoneOTP,
 );
 

@@ -66,12 +66,38 @@ export const updateUserSchema = updateMyProfileSchema;
 ========================= */
 
 export const changeUserRoleSchema = z.object({
-    role: z.enum(["admin", "reception", "user"], {
+    role: z.enum(["admin", "reception", "user", "doctor"], {
         error: () => ({
             message: "الصلاحية غير صالحة",
         }),
-    }),
+    }).refine(
+        (role) => role !== "doctor",
+        "لا يمكن تغيير صلاحية الطبيب أو تحويل أي مستخدم إلى طبيب من إدارة المستخدمين.",
+    ),
 });
+
+/* =========================
+   Reception Departments
+========================= */
+
+export const updateReceptionDepartmentsSchema = z
+    .object({
+        depart_ids: z.array(
+            z.coerce
+                .number("معرف القسم غير صالح")
+                .int("معرف القسم غير صالح")
+                .positive("معرف القسم غير صالح"),
+        ),
+    })
+    .superRefine((data, ctx) => {
+        if (new Set(data.depart_ids).size !== data.depart_ids.length) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["depart_ids"],
+                message: "لا يمكن تكرار الأقسام المحددة.",
+            });
+        }
+    });
 
 /* =========================
    Change Password

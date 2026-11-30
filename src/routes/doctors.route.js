@@ -10,6 +10,7 @@ import {
     getMyDoctorProfile,
     getMyDoctorSchedules,
     toggleMyDoctorBooking,
+    toggleDoctorBookingForAdmin,
 } from "../controller/doctors/access.controller.js";
 import {
     changeDoctorStatus,
@@ -66,6 +67,13 @@ router
         uploadSingleImage("path_image"),
         validate(updateDoctorSchema),
         updateDoctor,
+    )
+    .patch(
+        "/:id/booking",
+        protect,
+        allowedTo("admin"),
+        validate(toggleDoctorBookingSchema),
+        toggleDoctorBookingForAdmin,
     )
     .patch("/:id/status", protect, allowedTo("admin"), changeDoctorStatus)
     .patch(

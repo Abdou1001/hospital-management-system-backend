@@ -106,3 +106,19 @@ export const toggleDoctorBooking = async (userId, reopenDate) => {
 
     return booking;
 };
+
+/** Changes a selected Doctor's booking state through the existing transactional RPC. */
+export const toggleDoctorBookingForAdmin = async (doctorId, reopenDate) => {
+    if (!Number.isSafeInteger(Number(doctorId)) || Number(doctorId) <= 0)
+        throw new ApiError("معرف الطبيب غير صالح.", 400);
+
+    const {data: doctor, error} = await supabase
+        .from("doctor")
+        .select("user_id")
+        .eq("doctor_id", Number(doctorId))
+        .maybeSingle();
+
+    if (error || !doctor?.user_id) throw new ApiError("الطبيب غير موجود.", 404);
+
+    return toggleDoctorBooking(doctor.user_id, reopenDate);
+};

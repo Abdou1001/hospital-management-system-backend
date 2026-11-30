@@ -4,6 +4,72 @@ import ApiError from "../../utils/ApiError.js";
 import {getCache, setCache} from "../cache.service.js";
 
 /**
+ * Detects the PostgREST error returned when a deployed database is missing an RPC.
+ *
+ * @param {object|null} error - Supabase RPC error.
+ * @returns {boolean} Whether the revenue aggregation RPC is unavailable.
+ */
+const isMissingRevenueTotalsRpc = (error) =>
+    error?.code === "PGRST202" ||
+    error?.message?.includes("get_dashboard_revenue_totals");
+
+/**
+ * Sums appointment amount snapshots returned by the temporary compatibility query.
+ *
+ * @param {Array<object>|null} appointments - Approved appointment rows.
+ * @returns {number} Total appointment amount.
+ */
+const sumAppointmentAmounts = (appointments) =>
+    (appointments || []).reduce(
+        (total, appointment) => total + Number(appointment.total_amount || 0),
+        0,
+    );
+
+/**
+ * Retrieves revenue totals while remaining compatible with databases that have not
+ * yet applied the aggregation migration.
+ *
+ * @param {string} firstDay - Current-month lower boundary used by existing metrics.
+ * @returns {Promise<{totalRevenue: number, monthlyRevenue: number}>} Revenue totals.
+ */
+const getDashboardRevenueTotals = async (firstDay) => {
+    const {data, error} = await supabase.rpc("get_dashboard_revenue_totals");
+
+    if (!error) {
+        return {
+            totalRevenue: Number(data?.[0]?.total_revenue || 0),
+            monthlyRevenue: Number(data?.[0]?.monthly_revenue || 0),
+        };
+    }
+
+    if (!isMissingRevenueTotalsRpc(error)) {
+        throw new ApiError("حدث خطأ أثناء جلب إجمالي مبالغ الحجوزات", 500);
+    }
+
+    // 1. Preserve dashboard availability until the versioned SQL migration is applied.
+    const [approvedResult, monthlyResult] = await Promise.all([
+        supabase
+            .from("appointment")
+            .select("total_amount")
+            .eq("status", "approved"),
+        supabase
+            .from("appointment")
+            .select("total_amount")
+            .eq("status", "approved")
+            .gte("created_at", firstDay),
+    ]);
+
+    if (approvedResult.error || monthlyResult.error) {
+        throw new ApiError("حدث خطأ أثناء جلب إجمالي مبالغ الحجوزات", 500);
+    }
+
+    return {
+        totalRevenue: sumAppointmentAmounts(approvedResult.data),
+        monthlyRevenue: sumAppointmentAmounts(monthlyResult.data),
+    };
+};
+
+/**
  * Retrieves cached or calculated dashboard statistics.
  *
  * @returns {Promise<{message: string, results: object}>} Dashboard metrics.
@@ -39,7 +105,6 @@ export const statisticsDashboard = async () => {
             count: acceptedAppointmentsThisMonth,
             error: acceptedThisMonthError,
         },
-        {data: revenueTotals, error: revenueTotalsError},
     ] = await Promise.all([
         supabase.from("user").select("*", {count: "exact", head: true}),
         supabase.from("doctor").select("*", {count: "exact", head: true}),
@@ -71,7 +136,6 @@ export const statisticsDashboard = async () => {
             .select("*", {count: "exact", head: true})
             .eq("status", "approved")
             .gte("created_at", firstDay),
-        supabase.rpc("get_dashboard_revenue_totals"),
     ]);
 
     if (userError) throw new ApiError("حدث خطأ أثناء جلب عدد المستخدمين", 500);
@@ -87,9 +151,7 @@ export const statisticsDashboard = async () => {
     if (acceptedThisMonthError) {
         throw new ApiError("حدث خطأ أثناء جلب الحجوزات المقبولة لهذا الشهر", 500);
     }
-    if (revenueTotalsError) {
-        throw new ApiError("حدث خطأ أثناء جلب إجمالي مبالغ الحجوزات", 500);
-    }
+    const {totalRevenue, monthlyRevenue} = await getDashboardRevenueTotals(firstDay);
 
     const results = {
         numberUsers,
@@ -103,8 +165,8 @@ export const statisticsDashboard = async () => {
         cancelledAppointments,
         appointmentsThisMonth,
         acceptedAppointmentsThisMonth,
-        totalRevenue: Number(revenueTotals?.[0]?.total_revenue || 0),
-        monthlyRevenue: Number(revenueTotals?.[0]?.monthly_revenue || 0),
+        totalRevenue,
+        monthlyRevenue,
     };
 
     await setCache(CACHE_KEYS.DASHBOARD, results, CACHE_TTL.DASHBOARD);

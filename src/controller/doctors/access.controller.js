@@ -3,6 +3,7 @@ import {paginate, paginationResult} from "../../utils/pagination.js";
 import {
     getMyDoctorProfile as getMyDoctorProfileService,
     toggleDoctorBooking as toggleDoctorBookingService,
+    toggleDoctorBookingForAdmin as toggleDoctorBookingForAdminService,
 } from "../../services/doctors/access.service.js";
 import {getDoctorAppointments} from "../../services/appointments/read.service.js";
 import {getDoctorSchedulesForUser} from "../../services/doctorsSchedules/read.service.js";
@@ -99,6 +100,22 @@ export const getMyDoctorSchedules = AsyncHandler(async (req, res) => {
 export const toggleMyDoctorBooking = AsyncHandler(async (req, res) => {
     const booking = await toggleDoctorBookingService(
         req.user.user_id,
+        req.body.booking_reopen_date,
+    );
+
+    res.status(200).json({
+        status: "success",
+        message: booking.is_booking_open
+            ? "تم فتح حجوزات الطبيب بنجاح."
+            : "تم إيقاف حجوزات الطبيب بنجاح.",
+        data: booking,
+    });
+});
+
+/** Changes booking availability for an Admin-selected Doctor. */
+export const toggleDoctorBookingForAdmin = AsyncHandler(async (req, res) => {
+    const booking = await toggleDoctorBookingForAdminService(
+        req.params.id,
         req.body.booking_reopen_date,
     );
 

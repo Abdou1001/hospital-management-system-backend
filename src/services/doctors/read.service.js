@@ -8,6 +8,26 @@ import {getPublicImageUrl} from "../storage.service.js";
 import {applyEffectiveDoctorBookingState} from "./booking.service.js";
 
 /**
+ * Adds the linked user account's birth date to a Doctor response.
+ *
+ * Date of birth belongs to the user account, not the doctor professional row.
+ */
+const attachDoctorBirthDate = async (doctor) => {
+    const {data: account, error} = await supabase
+        .from("user")
+        .select("date_of_birth")
+        .eq("user_id", doctor.user_id)
+        .single();
+
+    if (error || !account) {
+        throw new ApiError("تعذر جلب بيانات حساب الطبيب", 500);
+    }
+
+    doctor.date_of_birth = account.date_of_birth;
+    return doctor;
+};
+
+/**
  * Retrieves paginated doctors with filters, sorting, department relationships,
  * and public image URLs.
  *
@@ -130,6 +150,7 @@ export const getOneDoctorInfo = async (id) => {
     const cachedDoctor = await getCache(cacheKey);
 
     if (cachedDoctor) {
+        await attachDoctorBirthDate(cachedDoctor);
         applyEffectiveDoctorBookingState(cachedDoctor);
         cachedDoctor.path_image = getPublicImageUrl(
             STORAGE_BUCKETS.DOCTORS,
@@ -172,6 +193,8 @@ export const getOneDoctorInfo = async (id) => {
     if (!doctor || error) {
         throw new ApiError("حدث خطأ في جلب الطبيب، حاول مرة أخرى", 404);
     }
+
+    await attachDoctorBirthDate(doctor);
 
     await setCache(cacheKey, doctor, CACHE_TTL.DOCTORS);
 

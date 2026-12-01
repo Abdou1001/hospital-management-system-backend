@@ -99,6 +99,15 @@ export const updateReceptionDepartmentsSchema = z
         }
     });
 
+/** Validates an atomic User-to-Reception conversion and department assignment. */
+export const assignReceptionRoleSchema = updateReceptionDepartmentsSchema.refine(
+    (data) => data.depart_ids.length > 0,
+    {
+        path: ["depart_ids"],
+        message: "يجب اختيار قسم واحد على الأقل لموظف الاستقبال.",
+    },
+);
+
 /* =========================
    Change Password
 ========================= */

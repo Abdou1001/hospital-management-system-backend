@@ -8,6 +8,7 @@ import {
 } from "../controller/users/read.controller.js";
 import {
     changeMyPassword,
+    assignReceptionRole,
     changeUserRole,
     changeUserStatus,
     getReceptionDepartments,
@@ -17,6 +18,7 @@ import {
 } from "../controller/users/management.controller.js";
 import {
     changePasswordSchema,
+    assignReceptionRoleSchema,
     changeUserRoleSchema,
     updateMyProfileSchema,
     updateReceptionDepartmentsSchema,
@@ -54,6 +56,13 @@ router
         allowedTo("admin"),
         validate(changeUserRoleSchema),
         changeUserRole,
+    )
+    .put(
+        "/:id/reception-role",
+        protect,
+        allowedTo("admin"),
+        validate(assignReceptionRoleSchema),
+        assignReceptionRole,
     )
     .get(
         "/:id/reception-departments",

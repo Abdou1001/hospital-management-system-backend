@@ -1,6 +1,7 @@
 import AsyncHandler from "express-async-handler";
 import {
     changeMyPassword as changeMyPasswordService,
+    assignReceptionRole as assignReceptionRoleService,
     changeUserRole as changeUserRoleService,
     changeUserStatus as changeUserStatusService,
     getReceptionDepartments as getReceptionDepartmentsService,
@@ -57,6 +58,26 @@ export const changeUserRole = AsyncHandler(async (req, res) => {
     res.status(200).json({
         status: "success",
         message: "تم تعديل دور المستخدم بنجاح",
+        results: user,
+    });
+});
+
+/**
+ * Atomically make a user a Reception employee and assign their departments.
+ *
+ * @route PUT /api/users/:id/reception-role
+ * @access Private (Admin)
+ */
+export const assignReceptionRole = AsyncHandler(async (req, res) => {
+    const user = await assignReceptionRoleService(
+        req.params.id,
+        req.body.depart_ids,
+        req.user.user_id,
+    );
+
+    res.status(200).json({
+        status: "success",
+        message: "تم تعيين موظف الاستقبال وأقسامه بنجاح",
         results: user,
     });
 });

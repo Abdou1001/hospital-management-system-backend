@@ -34,6 +34,10 @@ dotenv.config();
 const app = express();
 
 app.set("trust proxy", process.env.TRUST_PROXY || "loopback");
+// Express generates the ETag from the final response body and automatically
+// returns 304 for a matching If-None-Match request. Strong tags ensure local
+// clients only reuse an identical representation.
+app.set("etag", "strong");
 
 /**
  * Adds a non-sensitive request identifier and logs only failed or slow requests.
@@ -81,8 +85,18 @@ app.use(
     cors({
         origin: allowedOrigins,
         credentials: true,
+        exposedHeaders: ["ETag"],
     }),
 );
+
+// API data can be stored by the client, but must always be revalidated and
+// never be served by a shared cache across authenticated users.
+app.use("/api", (req, res, next) => {
+    if (req.method === "GET" || req.method === "HEAD") {
+        res.setHeader("Cache-Control", "private, no-cache");
+    }
+    next();
+});
 
 // Parse JSON requests
 app.use(express.json({

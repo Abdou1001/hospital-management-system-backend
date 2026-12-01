@@ -120,6 +120,44 @@ export const changeUserRole = async (id, role, actorId) => {
     return user;
 };
 
+/** Atomically converts a user to Reception and replaces department access. */
+export const assignReceptionRole = async (id, depart_ids, actorId) => {
+    if (actorId == id) {
+        throw new ApiError("لا يمكنك تغيير صلاحيتك", 400);
+    }
+
+    const {error} = await supabase.rpc("assign_reception_role_with_departments", {
+        p_user_id: Number(id),
+        p_depart_ids: depart_ids,
+    });
+
+    if (error) {
+        if (error.message.includes("DOCTOR_ROLE_PROTECTED")) {
+            throw new ApiError(
+                "لا يمكن تغيير صلاحية الطبيب أو تحويل أي مستخدم إلى طبيب من إدارة المستخدمين.",
+                403,
+            );
+        }
+        if (error.message.includes("USER_NOT_FOUND"))
+            throw new ApiError("المستخدم غير موجود", 404);
+        if (error.message.includes("INVALID_DEPARTMENTS"))
+            throw new ApiError("أحد الأقسام المحددة غير موجود أو غير متاح.", 400);
+        throw new ApiError("حدث خطأ أثناء تعيين موظف الاستقبال", 400);
+    }
+
+    const {data: user, error: userError} = await supabase
+        .from("user")
+        .select(selectedColumns)
+        .eq("user_id", id)
+        .single();
+
+    if (!user || userError) {
+        throw new ApiError("حدث خطأ أثناء تعيين موظف الاستقبال", 400);
+    }
+
+    return user;
+};
+
 /** Retrieves the departments assigned to a Reception employee. */
 export const getReceptionDepartments = async (userId) => {
     const {data: user, error: userError} = await supabase

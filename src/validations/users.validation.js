@@ -77,36 +77,42 @@ export const changeUserRoleSchema = z.object({
 });
 
 /* =========================
-   Reception Departments
+   Reception Doctors
 ========================= */
 
-export const updateReceptionDepartmentsSchema = z
+export const updateReceptionDoctorsSchema = z
     .object({
-        depart_ids: z.array(
+        doctor_ids: z.array(
             z.coerce
                 .number("معرف القسم غير صالح")
                 .int("معرف القسم غير صالح")
                 .positive("معرف القسم غير صالح"),
         ),
+        can_access_all_appointments: z.boolean(),
     })
     .superRefine((data, ctx) => {
-        if (new Set(data.depart_ids).size !== data.depart_ids.length) {
+        if (new Set(data.doctor_ids).size !== data.doctor_ids.length) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                path: ["depart_ids"],
-                message: "لا يمكن تكرار الأقسام المحددة.",
+                path: ["doctor_ids"],
+                message: "لا يمكن تكرار الأطباء المحددين.",
+            });
+        }
+
+        if (
+            data.can_access_all_appointments &&
+            data.doctor_ids.length > 0
+        ) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["doctor_ids"],
+                message: "لا ترسل أطباء محددين عند تفعيل الوصول الشامل.",
             });
         }
     });
 
-/** Validates an atomic User-to-Reception conversion and department assignment. */
-export const assignReceptionRoleSchema = updateReceptionDepartmentsSchema.refine(
-    (data) => data.depart_ids.length > 0,
-    {
-        path: ["depart_ids"],
-        message: "يجب اختيار قسم واحد على الأقل لموظف الاستقبال.",
-    },
-);
+/** Validates an atomic User-to-Reception conversion and doctor assignment. */
+export const assignReceptionRoleSchema = updateReceptionDoctorsSchema;
 
 /* =========================
    Change Password

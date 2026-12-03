@@ -11,9 +11,9 @@ import {
     assignReceptionRole,
     changeUserRole,
     changeUserStatus,
-    getReceptionDepartments,
+    getReceptionDoctors,
     updateMyProfile,
-    updateReceptionDepartments,
+    updateReceptionDoctors,
     updateUser,
 } from "../controller/users/management.controller.js";
 import {
@@ -21,7 +21,7 @@ import {
     assignReceptionRoleSchema,
     changeUserRoleSchema,
     updateMyProfileSchema,
-    updateReceptionDepartmentsSchema,
+    updateReceptionDoctorsSchema,
     updateUserSchema,
 } from "../validations/users.validation.js";
 
@@ -65,17 +65,17 @@ router
         assignReceptionRole,
     )
     .get(
-        "/:id/reception-departments",
+        "/:id/reception-doctors",
         protect,
         allowedTo("admin"),
-        getReceptionDepartments,
+        getReceptionDoctors,
     )
     .put(
-        "/:id/reception-departments",
+        "/:id/reception-doctors",
         protect,
         allowedTo("admin"),
-        validate(updateReceptionDepartmentsSchema),
-        updateReceptionDepartments,
+        validate(updateReceptionDoctorsSchema),
+        updateReceptionDoctors,
     );
 
 export default router;

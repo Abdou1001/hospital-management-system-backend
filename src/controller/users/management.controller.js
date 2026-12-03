@@ -4,9 +4,9 @@ import {
     assignReceptionRole as assignReceptionRoleService,
     changeUserRole as changeUserRoleService,
     changeUserStatus as changeUserStatusService,
-    getReceptionDepartments as getReceptionDepartmentsService,
+    getReceptionDoctors as getReceptionDoctorsService,
     updateMyProfile as updateMyProfileService,
-    updateReceptionDepartments as updateReceptionDepartmentsService,
+    updateReceptionDoctors as updateReceptionDoctorsService,
     updateUser as updateUserService,
 } from "../../services/users/management.service.js";
 
@@ -63,7 +63,7 @@ export const changeUserRole = AsyncHandler(async (req, res) => {
 });
 
 /**
- * Atomically make a user a Reception employee and assign their departments.
+ * Atomically make a user a Reception employee and assign their doctors.
  *
  * @route PUT /api/users/:id/reception-role
  * @access Private (Admin)
@@ -71,49 +71,51 @@ export const changeUserRole = AsyncHandler(async (req, res) => {
 export const assignReceptionRole = AsyncHandler(async (req, res) => {
     const user = await assignReceptionRoleService(
         req.params.id,
-        req.body.depart_ids,
+        req.body.doctor_ids,
+        req.body.can_access_all_appointments,
         req.user.user_id,
     );
 
     res.status(200).json({
         status: "success",
-        message: "تم تعيين موظف الاستقبال وأقسامه بنجاح",
+        message: "تم تعيين موظف الاستقبال وصلاحيات أطبائه بنجاح",
         results: user,
     });
 });
 
 /**
- * Get a Reception employee's assigned departments.
+ * Get a Reception employee's assigned doctors and all-appointments access.
  *
- * @route GET /api/users/:id/reception-departments
+ * @route GET /api/users/:id/reception-doctors
  * @access Private (Admin)
  */
-export const getReceptionDepartments = AsyncHandler(async (req, res) => {
-    const departments = await getReceptionDepartmentsService(req.params.id);
+export const getReceptionDoctors = AsyncHandler(async (req, res) => {
+    const doctors = await getReceptionDoctorsService(req.params.id);
 
     res.status(200).json({
         status: "success",
-        message: "تم جلب صلاحيات الأقسام بنجاح",
-        results: departments,
+        message: "تم جلب صلاحيات الأطباء بنجاح",
+        results: doctors,
     });
 });
 
 /**
- * Atomically replace a Reception employee's department assignments.
+ * Atomically replace a Reception employee's doctor assignments.
  *
- * @route PUT /api/users/:id/reception-departments
+ * @route PUT /api/users/:id/reception-doctors
  * @access Private (Admin)
  */
-export const updateReceptionDepartments = AsyncHandler(async (req, res) => {
-    const departments = await updateReceptionDepartmentsService(
+export const updateReceptionDoctors = AsyncHandler(async (req, res) => {
+    const doctors = await updateReceptionDoctorsService(
         req.params.id,
-        req.body.depart_ids,
+        req.body.doctor_ids,
+        req.body.can_access_all_appointments,
     );
 
     res.status(200).json({
         status: "success",
-        message: "تم تحديث صلاحيات الأقسام بنجاح",
-        results: departments,
+        message: "تم تحديث صلاحيات الأطباء بنجاح",
+        results: doctors,
     });
 });
 

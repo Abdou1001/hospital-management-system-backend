@@ -6,7 +6,7 @@ import {
     selectStatment,
 } from "./appointment.helpers.js";
 import {
-    getAuthorizedReceptionDepartmentIds,
+    getAuthorizedReceptionAccess,
     restrictAppointmentsForReception,
     assertReceptionAppointmentAccess,
 } from "./receptionAuthorization.service.js";
@@ -14,7 +14,7 @@ import {getReceptionPendingDates} from "./receptionDate.service.js";
 import {getLinkedDoctor} from "../doctors/access.service.js";
 
 /**
- * Retrieves appointments with filters, pagination, and Reception department restrictions.
+ * Retrieves appointments with filters, pagination, and Reception doctor restrictions.
  */
 export const getAppointments = async ({
     page,
@@ -39,8 +39,8 @@ export const getAppointments = async ({
         .from("appointment")
         .select(selectStatment, {count: "exact"});
 
-    const departmentIds = await getAuthorizedReceptionDepartmentIds(user);
-    query = restrictAppointmentsForReception(query, departmentIds);
+    const receptionAccess = await getAuthorizedReceptionAccess(user);
+    query = restrictAppointmentsForReception(query, receptionAccess);
 
     if (keyword) {
         const {data: doctors} = await supabase
@@ -100,7 +100,7 @@ export const getAppointments = async ({
     return {appointments, count};
 };
 
-/** Retrieves one appointment after applying Reception department authorization. */
+/** Retrieves one appointment after applying Reception doctor authorization. */
 export const getAppointment = async (id, user) => {
     const {data: appointment, error} = await supabase
         .from("appointment")
@@ -118,7 +118,7 @@ export const getAppointment = async (id, user) => {
     return appointment;
 };
 
-/** Retrieves a user's appointments while retaining Reception department scope. */
+/** Retrieves a user's appointments while retaining Reception doctor scope. */
 export const getUserAppointments = async ({
     userId,
     page,
@@ -142,8 +142,8 @@ export const getUserAppointments = async ({
         .select(selectStatment, {count: "exact"})
         .eq("user_id", userId);
 
-    const departmentIds = await getAuthorizedReceptionDepartmentIds(user);
-    query = restrictAppointmentsForReception(query, departmentIds);
+    const receptionAccess = await getAuthorizedReceptionAccess(user);
+    query = restrictAppointmentsForReception(query, receptionAccess);
 
     if (keyword) {
         const {data: doctors} = await supabase
@@ -208,7 +208,7 @@ export const getUserAppointments = async ({
 };
 
 /**
- * Retrieves today's and tomorrow's pending appointments for authorized departments.
+ * Retrieves today's and tomorrow's pending appointments for authorized doctors.
  */
 export const getPendingAppointmentsForReception = async (keyword, user) => {
     const {today, tomorrow} = getReceptionPendingDates();
@@ -220,8 +220,8 @@ export const getPendingAppointmentsForReception = async (keyword, user) => {
         .gte("appointment_date", today)
         .lte("appointment_date", tomorrow);
 
-    const departmentIds = await getAuthorizedReceptionDepartmentIds(user);
-    query = restrictAppointmentsForReception(query, departmentIds);
+    const receptionAccess = await getAuthorizedReceptionAccess(user);
+    query = restrictAppointmentsForReception(query, receptionAccess);
 
     if (keyword) query = query.ilike("patient_name", `%${keyword}%`);
 

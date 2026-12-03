@@ -1,25 +1,29 @@
 import bcrypt from "bcrypt";
 import {supabase} from "../../config/supabase.js";
+import {deleteByPattern} from "../cache.service.js";
 import ApiError from "../../utils/ApiError.js";
 
-const selectedColumns = `user_id,full_name,email,role,date_of_birth,gender,phone_number,created_at,is_active`;
+const selectedColumns = `user_id,full_name,email,role,date_of_birth,gender,phone_number,created_at,is_active,can_access_all_appointments`;
 
-const mapReceptionDepartmentRpcError = (error) => {
+const mapReceptionDoctorRpcError = (error) => {
     if (error.message.includes("USER_NOT_FOUND"))
         throw new ApiError("المستخدم غير موجود.", 404);
 
     if (error.message.includes("USER_NOT_RECEPTION")) {
         throw new ApiError(
-            "لا يمكن منح صلاحيات الأقسام إلا لموظفي الاستقبال.",
+            "لا يمكن منح صلاحيات الأطباء إلا لموظفي الاستقبال.",
             400,
         );
     }
 
-    if (error.message.includes("INVALID_DEPARTMENTS"))
-        throw new ApiError("أحد الأقسام المحددة غير موجود أو غير متاح.", 400);
+    if (error.message.includes("INVALID_DOCTORS"))
+        throw new ApiError("أحد الأطباء المحددين غير موجود أو غير متاح.", 400);
 
-    throw new ApiError("حدث خطأ أثناء تحديث صلاحيات الأقسام.", 500);
+    throw new ApiError("حدث خطأ أثناء تحديث صلاحيات الأطباء.", 500);
 };
+
+const invalidateReceptionAppointmentCache = async () =>
+    deleteByPattern("appointments:reception:*");
 
 /** Updates a user record from the administration routes. */
 export const updateUser = async (id, {full_name, date_of_birth, gender, email}) => {
@@ -71,7 +75,7 @@ export const changeUserStatus = async (id, actorId) => {
 /**
  * Changes a user's role while preventing protected Doctor-role changes.
  *
- * Delegates target-role protection and Reception department cleanup to the
+ * Delegates target-role protection and Reception doctor cleanup to the
  * transactional PostgreSQL RPC, avoiding a separate pre-read of the user.
  *
  * @param {number|string} id - Target user ID.
@@ -88,7 +92,7 @@ export const changeUserRole = async (id, role, actorId) => {
 
     // 2. Let the locked PostgreSQL row enforce Doctor protections atomically.
     const {error: roleError} = await supabase.rpc(
-        "change_user_role_and_clear_reception_departments",
+        "change_user_role_and_clear_reception_doctors",
         {p_user_id: Number(id), p_role: role},
     );
 
@@ -117,18 +121,21 @@ export const changeUserRole = async (id, role, actorId) => {
         throw new ApiError("حدث خطأ أثناء تغيير صلاحية المستخدم", 400);
     }
 
+    await invalidateReceptionAppointmentCache();
+
     return user;
 };
 
-/** Atomically converts a user to Reception and replaces department access. */
-export const assignReceptionRole = async (id, depart_ids, actorId) => {
+/** Atomically converts a user to Reception and replaces doctor access. */
+export const assignReceptionRole = async (id, doctor_ids, can_access_all_appointments, actorId) => {
     if (actorId == id) {
         throw new ApiError("لا يمكنك تغيير صلاحيتك", 400);
     }
 
-    const {error} = await supabase.rpc("assign_reception_role_with_departments", {
+    const {error} = await supabase.rpc("assign_reception_role_with_doctors", {
         p_user_id: Number(id),
-        p_depart_ids: depart_ids,
+        p_doctor_ids: doctor_ids,
+        p_can_access_all_appointments: can_access_all_appointments,
     });
 
     if (error) {
@@ -140,8 +147,8 @@ export const assignReceptionRole = async (id, depart_ids, actorId) => {
         }
         if (error.message.includes("USER_NOT_FOUND"))
             throw new ApiError("المستخدم غير موجود", 404);
-        if (error.message.includes("INVALID_DEPARTMENTS"))
-            throw new ApiError("أحد الأقسام المحددة غير موجود أو غير متاح.", 400);
+        if (error.message.includes("INVALID_DOCTORS"))
+            throw new ApiError("أحد الأطباء المحددين غير موجود أو غير متاح.", 400);
         throw new ApiError("حدث خطأ أثناء تعيين موظف الاستقبال", 400);
     }
 
@@ -155,14 +162,16 @@ export const assignReceptionRole = async (id, depart_ids, actorId) => {
         throw new ApiError("حدث خطأ أثناء تعيين موظف الاستقبال", 400);
     }
 
+    await invalidateReceptionAppointmentCache();
+
     return user;
 };
 
-/** Retrieves the departments assigned to a Reception employee. */
-export const getReceptionDepartments = async (userId) => {
+/** Retrieves the doctor assignments and all-appointments flag for a Reception employee. */
+export const getReceptionDoctors = async (userId) => {
     const {data: user, error: userError} = await supabase
         .from("user")
-        .select("user_id,role")
+        .select("user_id,role,can_access_all_appointments")
         .eq("user_id", userId)
         .single();
 
@@ -170,36 +179,40 @@ export const getReceptionDepartments = async (userId) => {
 
     if (user.role !== "reception") {
         throw new ApiError(
-            "لا يمكن منح صلاحيات الأقسام إلا لموظفي الاستقبال.",
+            "لا يمكن منح صلاحيات الأطباء إلا لموظفي الاستقبال.",
             400,
         );
     }
 
-    const {data: departments, error} = await supabase
-        .from("reception_departments")
-        .select("depart_id")
+    const {data: doctors, error} = await supabase
+        .from("reception_doctors")
+        .select("doctor_id")
         .eq("user_id", userId);
 
     if (error)
-        throw new ApiError("حدث خطأ أثناء جلب صلاحيات الأقسام.", 500);
+        throw new ApiError("حدث خطأ أثناء جلب صلاحيات الأطباء.", 500);
 
-    return departments || [];
+    return {
+        doctor_ids: doctors?.map((doctor) => doctor.doctor_id) || [],
+        can_access_all_appointments: user.can_access_all_appointments,
+    };
 };
 
 
 /**
- * Replaces a Reception employee's department assignments.
+ * Replaces a Reception employee's doctor assignments and all-appointments access.
  *
  * Only users with the "reception" role can receive
- * department permissions.
+ * doctor permissions.
  *
  * @param {number} userId - Target user ID.
- * @param {number[]} depart_ids - Department IDs.
- * @returns {Promise<Array>} Updated assigned departments.
+ * @param {number[]} doctor_ids - Doctor IDs.
+ * @returns {Promise<object>} Updated assignment scope.
  */
-export const updateReceptionDepartments = async (
+export const updateReceptionDoctors = async (
     userId,
-    depart_ids
+    doctor_ids,
+    can_access_all_appointments,
 ) => {
     // 1. Verify the target user exists
     const { data: user, error: userError } = await supabase
@@ -219,51 +232,54 @@ export const updateReceptionDepartments = async (
         throw new ApiError("المستخدم غير موجود.", 404);
     }
 
-    // 2. Only Reception employees can receive departments
+    // 2. Only Reception employees can receive doctor access.
     if (user.role !== "reception") {
         throw new ApiError(
-            "لا يمكن منح صلاحيات الأقسام إلا لموظفي الاستقبال.",
+            "لا يمكن منح صلاحيات الأطباء إلا لموظفي الاستقبال.",
             400
         );
     }
 
-    // 3. Validate department IDs
+    // 3. Validate doctor IDs
     if (
-        !Array.isArray(depart_ids) ||
-        depart_ids.some(
+        !Array.isArray(doctor_ids) ||
+        doctor_ids.some(
             (id) => !Number.isSafeInteger(id) || id <= 0
         ) ||
-        new Set(depart_ids).size !== depart_ids.length
+        new Set(doctor_ids).size !== doctor_ids.length
     ) {
         throw new ApiError(
-            "قائمة الأقسام غير صالحة. يرجى اختيار أقسام صحيحة دون تكرار.",
+            "قائمة الأطباء غير صالحة. يرجى اختيار أطباء صحيحين دون تكرار.",
             400
         );
     }
 
     // 4. Replace assignments inside a database transaction
     const { error } = await supabase.rpc(
-        "replace_reception_departments",
+        "replace_reception_doctors",
         {
             p_user_id: Number(userId),
-            p_depart_ids: depart_ids,
+            p_doctor_ids: doctor_ids,
+            p_can_access_all_appointments: can_access_all_appointments,
         }
     );
 
     if (error) {
         // Log the actual database error for debugging
-        console.error("Reception Departments RPC Error:", {
+        console.error("Reception Doctors RPC Error:", {
             code: error.code,
             message: error.message,
             details: error.details,
             hint: error.hint,
         });
 
-        mapReceptionDepartmentRpcError(error);
+        mapReceptionDoctorRpcError(error);
     }
 
-    // 5. Return the latest assigned departments
-    return getReceptionDepartments(userId);
+    await invalidateReceptionAppointmentCache();
+
+    // 5. Return the latest assignment scope
+    return getReceptionDoctors(userId);
 };
 
 /** Updates the authenticated user's profile fields. */

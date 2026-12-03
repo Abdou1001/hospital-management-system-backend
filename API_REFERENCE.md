@@ -34,8 +34,17 @@
 
 ## Users
 
-كل المسارات التالية JSON وPrivate. `GET /api/users` admin: filters `keyword,role,gender,is_active,sort,page,limit`; sort المسموح `created_at,full_name,email,role,phone_number` مع `-` للعكسي. `GET /:id`, `PUT /:id`, `PATCH /:id/status`, `PATCH /:id/role`, `GET/PUT /:id/reception-departments` كلها admin. update profile fields: `full_name`, `date_of_birth`, `gender`, `email`; role `{role:"admin|reception|user"}` (doctor محمي). assignments: `{depart_ids:number[]}` فريدة.  
+كل المسارات التالية JSON وPrivate. `GET /api/users` admin: filters `keyword,role,gender,is_active,sort,page,limit`; sort المسموح `created_at,full_name,email,role,phone_number` مع `-` للعكسي. `GET /:id`, `PUT /:id`, `PATCH /:id/status`, `PATCH /:id/role`, `GET/PUT /:id/reception-doctors` كلها admin. update profile fields: `full_name`, `date_of_birth`, `gender`, `email`; role `{role:"admin|reception|user"}` (doctor محمي). تعيين صلاحيات الاستقبال: `{doctor_ids:number[],can_access_all_appointments:boolean}`، ومع الوصول الشامل استخدم `{doctor_ids:[],can_access_all_appointments:true}`. `GET` يعيد نفس الشكل. `PUT /:id/reception-role` يعيّن الدور والصلاحيات ذرّيًا. أخطاء التعيين: `400` للطبيب غير الصالح/المكرر أو لمستخدم ليس reception، `403` لدور doctor المحمي، و`404` للمستخدم غير الموجود.
 `GET /profile`, `PUT /profile`, `PATCH /change-password` لأي مستخدم مسجل؛ password body `{current_password,new_password,confirm_password}`.
+
+مثال تعيين أطباء محددين (Admin فقط):
+```json
+PUT /api/users/14/reception-doctors
+{"doctor_ids":[1,2,3],"can_access_all_appointments":false}
+```
+النتيجة: `{"status":"success","results":{"doctor_ids":[1,2,3],"can_access_all_appointments":false}}`.
+
+مثال الوصول الشامل: `PUT /api/users/14/reception-doctors` مع `{"doctor_ids":[],"can_access_all_appointments":true}`. على Next.js وReact Native استبدلوا حقل `depart_ids` بـ`doctor_ids` والمسار `reception-departments` بـ`reception-doctors`، واعرضوا مفتاح الوصول الشامل منفصلًا؛ لا تفترض الواجهة أن القسم يمنح صلاحية حجز.
 
 ## Doctors، schedules، departments
 
@@ -55,7 +64,7 @@
 ## Appointments
 
 - `POST /api/appointments`: Private، rate limited، multipart optional `payment_receipt`. body: `schedule_id`, `depart_id`, `patient_name` 3..100، `patient_phone` 6..15 digits، `patient_age` 1..120، `patient_gender`، optional `notes` ≤500، `appointment_date`. ينشئ pending فقط؛ نافذة اليوم إلى اليوم السابع، doctor/schedule/department يجب توافقها، والسعة تعد `pending` و`approved`. السعر response snapshot: `doctor_fee`, `discount_amount`, `total_amount=doctor_fee-discount_amount`؛ لا ترسل `platform_fee`.
-- `GET /api/appointments`, `/pending`, `/:id`, `PATCH /:id/status`: admin أو reception؛ reception مقيد بالأقسام المعيّنة. list filters `keyword,status,day_of_week,appointment_date,from_date,to_date,patient_gender,sort,page,limit`. pending اليوم/غد فقط. status body `{status:"pending|approved|rejected|cancelled",admin_notes?}`؛ approval يحتاج migration RPC مطبقًا.
+- `GET /api/appointments`, `/pending`, `/:id`, `PATCH /:id/status`: admin أو reception؛ reception مع `can_access_all_appointments=true` يرى الجميع، وإلا يرى فقط حجوزات `doctor_ids` المعيّنة (القائمة الفارغة لا ترى أي حجز). list filters `keyword,status,day_of_week,appointment_date,from_date,to_date,patient_gender,sort,page,limit`. pending اليوم/غد فقط. status body `{status:"pending|approved|rejected|cancelled",admin_notes?}`. أي محاولة للوصول أو المراجعة لطبيب غير معيّن ترجع `403`، بما فيها إرسال `appointment_id` مباشرة. لا يعتمد النطاق على `depart_id`؛ يبقى الحقل للفلاتر والحجز العام فقط.
 - `GET /my-appointments`, `PUT /:id`, `PATCH /:id/cancel`: Private ownership server-derived. update uses same patient-editable schema وreceipt optional؛ لا يمكن تعديل reviewed/cancelled حسب service.
 
 ## Notifications، devices، dashboard

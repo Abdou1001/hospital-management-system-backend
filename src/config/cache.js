@@ -30,6 +30,7 @@ export const CACHE_KEYS = {
     // DASHBOARD
     DASHBOARD: "dashboard-statistics",
     APPOINTMENTS_CHART: "appointments-chart",
+    RECEPTION_APPOINTMENTS: (userId) => `appointments:reception:${userId}`,
 };
 
 export const CACHE_TTL = {

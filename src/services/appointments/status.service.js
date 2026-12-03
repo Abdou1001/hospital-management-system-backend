@@ -8,7 +8,7 @@ import {
 } from "./appointment.helpers.js";
 import {assertReceptionAppointmentAccess} from "./receptionAuthorization.service.js";
 
-/** Changes an appointment status after Reception department authorization. */
+/** Changes an appointment status after Reception doctor authorization. */
 export const changeAppointmentStatus = async ({id, status, admin_notes, user}) => {
     const allowedStatuses = ["pending", "approved", "rejected", "cancelled"];
 
@@ -52,15 +52,46 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
             throw new ApiError("حدث خطأ أثناء اعتماد الحجز، حاول مرة أخرى", 500);
     }
 
-    // 2. Persist notes only after the protected status transition succeeds.
-    const updatePayload = status === "approved" ? {admin_notes} : {status, admin_notes};
-    const {data: changedAppointment, error: changeError} = await supabase
-        .from("appointment")
-        .update(updatePayload)
-        .eq("appointment_id", id)
-        .eq("status", status)
-        .select(selectStatment)
-        .single();
+    if (status !== "approved") {
+        const {error: statusError} = await supabase.rpc(
+            "change_appointment_status_with_reception_access",
+            {
+                p_appointment_id: Number(id),
+                p_actor_user_id: user.user_id,
+                p_status: status,
+                p_admin_notes: admin_notes || null,
+            },
+        );
+
+        if (statusError?.message?.includes("APPOINTMENT_ACCESS_DENIED"))
+            throw new ApiError("ليس لديك صلاحية لإدارة هذا الحجز", 403);
+        if (statusError?.message?.includes("APPOINTMENT_NOT_FOUND"))
+            throw new ApiError("الحجز غير موجود", 404);
+        if (statusError?.message?.includes("APPOINTMENT_CANCELLED"))
+            throw new ApiError("لا يمكن تعديل حالة حجز ملغي", 400);
+        if (statusError) throw new ApiError("حدث خطأ أثناء تحديث حالة الحجز", 500);
+    }
+
+    // Persist approval notes only after the protected approval transition succeeds.
+    const updatePayload = status === "approved" ? {admin_notes} : {};
+    let changedAppointment;
+    let changeError;
+
+    if (status === "approved") {
+        ({data: changedAppointment, error: changeError} = await supabase
+            .from("appointment")
+            .update(updatePayload)
+            .eq("appointment_id", id)
+            .eq("status", status)
+            .select(selectStatment)
+            .single());
+    } else {
+        ({data: changedAppointment, error: changeError} = await supabase
+            .from("appointment")
+            .select(selectStatment)
+            .eq("appointment_id", id)
+            .single());
+    }
 
     if (!changedAppointment || changeError)
         throw new ApiError("حدث خطأ أثناء تحديث حالة الحجز", 400);
@@ -103,7 +134,7 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
     return changedAppointment;
 };
 
-/** Cancels a user's appointment after Reception department authorization. */
+/** Cancels a user's appointment after Reception doctor authorization. */
 export const cancelUserAppointment = async ({id, userId, user}) => {
     const {data: appointment, error} = await supabase
         .from("appointment")

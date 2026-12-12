@@ -1,0 +1,13 @@
+-- DOCUMENTATION ONLY — the statements described below were applied manually
+-- in Supabase before this file was added. Do not execute schema changes here.
+--
+-- Applied database changes:
+--   1. Removed public.appointment.depart_id and its department relationship.
+--   2. Made public.appointment.doctor_id NOT NULL and created
+--      idx_appointment_doctor_id.
+--   3. Replaced create_appointment_with_booking_lock so it resolves doctor_id
+--      from schedule_id, optionally verifies a supplied doctor_id, and no
+--      longer validates or inserts depart_id/platform_fee.
+--
+-- This empty migration is intentionally a durable record only; running it has
+-- no side effects and does not reapply the manually completed migration.

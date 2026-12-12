@@ -9,8 +9,8 @@ import {
 import ApiError from "../../utils/ApiError.js";
 import {validateAppointmentBookingWindow} from "./bookingWindow.service.js";
 import {
+    assertScheduleDoctorMatch,
     getScheduleForAppointment,
-    validateAppointmentDepartment,
     validateAppointmentDetails,
 } from "./appointment.helpers.js";
 
@@ -46,8 +46,8 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
         throw new ApiError("الطبيب لا يستقبل الحجوزات حالياً", 400);
     }
 
-    if (error?.message?.includes("APPOINTMENT_DEPARTMENT_INVALID")) {
-        throw new ApiError("القسم الطبي المحدد غير متاح للحجز حاليًا.", 400);
+    if (error?.message?.includes("APPOINTMENT_DOCTOR_MISMATCH")) {
+        throw new ApiError("الطبيب المحدد لا يتوافق مع الدوام.", 400);
     }
 
     if (error) throw new ApiError("حدث خطأ أثناء إنشاء الحجز", 400);
@@ -56,7 +56,7 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
 };
 
 /**
- * Creates an appointment after validating its booking window, department, and schedule.
+ * Creates an appointment after validating its booking window and schedule.
  *
  * Performs the final availability check and insert through a locked PostgreSQL
  * transaction after image processing, preserving the existing rollback behavior.
@@ -70,7 +70,7 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
 export const createAppointmentForUser = async ({body, userId, file}) => {
     const {
         schedule_id,
-        depart_id,
+        doctor_id,
         patient_name,
         patient_phone,
         patient_age,
@@ -85,7 +85,7 @@ export const createAppointmentForUser = async ({body, userId, file}) => {
 
         const schedule = await getScheduleForAppointment(schedule_id);
 
-        await validateAppointmentDepartment({depart_id, schedule});
+        assertScheduleDoctorMatch({doctor_id, schedule});
 
         await validateAppointmentDetails({
             schedule,
@@ -103,7 +103,8 @@ export const createAppointmentForUser = async ({body, userId, file}) => {
         const appointment = await createAppointmentWithBookingLock({
             user_id: userId,
             schedule_id,
-            depart_id,
+            // The database resolves and stores the doctor from the locked schedule.
+            ...(doctor_id ? {doctor_id} : {}),
             patient_name,
             patient_phone,
             patient_age,

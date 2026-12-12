@@ -63,8 +63,8 @@ PUT /api/users/14/reception-doctors
 
 ## Appointments
 
-- `POST /api/appointments`: Private، rate limited، multipart optional `payment_receipt`. body: `schedule_id`, `depart_id`, `patient_name` 3..100، `patient_phone` 6..15 digits، `patient_age` 1..120، `patient_gender`، optional `notes` ≤500، `appointment_date`. ينشئ pending فقط؛ نافذة اليوم إلى اليوم السابع، doctor/schedule/department يجب توافقها، والسعة تعد `pending` و`approved`. السعر response snapshot: `doctor_fee`, `discount_amount`, `total_amount=doctor_fee-discount_amount`؛ لا ترسل `platform_fee`.
-- `GET /api/appointments`, `/pending`, `/:id`, `PATCH /:id/status`: admin أو reception؛ reception مع `can_access_all_appointments=true` يرى الجميع، وإلا يرى فقط حجوزات `doctor_ids` المعيّنة (القائمة الفارغة لا ترى أي حجز). list filters `keyword,status,day_of_week,appointment_date,from_date,to_date,patient_gender,sort,page,limit`. pending اليوم/غد فقط. status body `{status:"pending|approved|rejected|cancelled",admin_notes?}`. أي محاولة للوصول أو المراجعة لطبيب غير معيّن ترجع `403`، بما فيها إرسال `appointment_id` مباشرة. لا يعتمد النطاق على `depart_id`؛ يبقى الحقل للفلاتر والحجز العام فقط.
+- `POST /api/appointments`: Private، rate limited، multipart optional `payment_receipt`. body: `schedule_id`, `patient_name` 3..100، `patient_phone` 6..15 digits، `patient_age` 1..120، `patient_gender`، optional `notes` ≤500، `appointment_date`، و`doctor_id` اختياري للتحقق فقط. لا ترسل `depart_id` أو `platform_fee`. ينشئ pending فقط؛ الطبيب يُستخرج من `schedule_id` داخل معاملة الحجز، وأي `doctor_id` مرسل يجب أن يطابقه. نافذة اليوم إلى اليوم السابع، والسعة تعد `pending` و`approved`. السعر response snapshot: `doctor_fee`, `discount_amount`, `total_amount=doctor_fee-discount_amount`.
+- `GET /api/appointments`, `/pending`, `/:id`, `PATCH /:id/status`: admin أو reception؛ reception مع `can_access_all_appointments=true` يرى الجميع، وإلا يرى فقط حجوزات `doctor_ids` المعيّنة (القائمة الفارغة لا ترى أي حجز). list filters `keyword,status,day_of_week,appointment_date,from_date,to_date,patient_gender,sort,page,limit` — لا يوجد فلتر قسم للحجوزات. pending اليوم/غد فقط. status body `{status:"pending|approved|rejected|cancelled",admin_notes?}`. أي محاولة للوصول أو المراجعة لطبيب غير معيّن ترجع `403`، بما فيها إرسال `appointment_id` مباشرة.
 - `GET /my-appointments`, `PUT /:id`, `PATCH /:id/cancel`: Private ownership server-derived. update uses same patient-editable schema وreceipt optional؛ لا يمكن تعديل reviewed/cancelled حسب service.
 
 ## Notifications، devices، dashboard
@@ -81,7 +81,7 @@ await fetch('/api/auth/login',{method:'POST',credentials:'include',headers:{'Con
 ```
 FormData (doctor/department/ad/bank/hospital/appointment file routes فقط):
 ```js
-const form=new FormData(); form.append('patient_name','مثال'); form.append('schedule_id','1'); form.append('depart_id','1'); form.append('payment_receipt',file);
+const form=new FormData(); form.append('patient_name','مثال'); form.append('schedule_id','1'); form.append('payment_receipt',file);
 await fetch('/api/appointments',{method:'POST',credentials:'include',body:form});
 ```
 

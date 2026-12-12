@@ -12,10 +12,11 @@ const appointmentObject = z.object({
         .int("معرف الدوام غير صالح")
         .positive("معرف الدوام غير صالح"),
 
-    depart_id: z.coerce
-        .number("يجب تحديد القسم الطبي لإتمام الحجز.")
-        .int("معرف القسم الطبي غير صالح")
-        .positive("معرف القسم الطبي غير صالح"),
+    doctor_id: z.coerce
+        .number("معرف الطبيب غير صالح")
+        .int("معرف الطبيب غير صالح")
+        .positive("معرف الطبيب غير صالح")
+        .optional(),
 
     patient_name: z
         .string( "اسم المريض مطلوب")
@@ -44,7 +45,7 @@ const appointmentObject = z.object({
 
     appointment_date: z
         .string( "تاريخ الموعد مطلوب"),
-});
+}).strict();
 
 /* =========================
    Insert Appointment Validation

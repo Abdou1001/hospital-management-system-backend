@@ -8,11 +8,29 @@ const {toggleDoctorBookingSchema} = await import(
     "../../src/validations/doctors.validation.js"
 );
 
+const getAdenCalendarDate = (daysFromToday = 0) => {
+    const parts = Object.fromEntries(
+        new Intl.DateTimeFormat("en-CA", {
+            timeZone: "Asia/Aden",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+        })
+            .formatToParts(new Date())
+            .filter(({type}) => type !== "literal")
+            .map(({type, value}) => [type, value]),
+    );
+    const date = new Date(Date.UTC(parts.year, Number(parts.month) - 1, parts.day));
+    date.setUTCDate(date.getUTCDate() + daysFromToday);
+
+    return date.toISOString().slice(0, 10);
+};
+
 test("accepts an empty indefinite closure request and a valid calendar date", () => {
     assert.equal(toggleDoctorBookingSchema.safeParse({}).success, true);
     assert.equal(
         toggleDoctorBookingSchema.safeParse({
-            booking_reopen_date: "2026-12-01",
+            booking_reopen_date: getAdenCalendarDate(1),
         }).success,
         true,
     );

@@ -6,23 +6,29 @@ import {
 } from "../../src/services/doctors/booking.service.js";
 
 test("treats an elapsed temporary suspension as effectively open", () => {
+    const now = new Date();
+    const elapsedReopenAt = new Date(now.getTime() - 1000).toISOString();
     const doctor = {
         is_booking_open: false,
-        booking_reopen_at: "2026-12-01T21:00:00.000Z",
+        booking_reopen_at: elapsedReopenAt,
     };
 
     assert.equal(
-        isDoctorBookingEffectivelyOpen(doctor, new Date("2026-12-01T21:00:01.000Z")),
+        isDoctorBookingEffectivelyOpen(doctor, now),
         true,
     );
-    assert.equal(applyEffectiveDoctorBookingState(doctor).is_booking_open, false);
+    assert.equal(applyEffectiveDoctorBookingState(doctor).is_booking_open, true);
+    assert.equal(doctor.booking_reopen_at, null);
 });
 
 test("keeps indefinite and unexpired suspensions closed", () => {
+    const now = new Date();
+    const futureReopenAt = new Date(now.getTime() + 1000).toISOString();
+
     assert.equal(
         isDoctorBookingEffectivelyOpen(
             {is_booking_open: false, booking_reopen_at: null},
-            new Date("2026-12-01T00:00:00.000Z"),
+            now,
         ),
         false,
     );
@@ -30,9 +36,9 @@ test("keeps indefinite and unexpired suspensions closed", () => {
         isDoctorBookingEffectivelyOpen(
             {
                 is_booking_open: false,
-                booking_reopen_at: "2026-12-01T21:00:00.000Z",
+                booking_reopen_at: futureReopenAt,
             },
-            new Date("2026-12-01T20:59:59.000Z"),
+            now,
         ),
         false,
     );

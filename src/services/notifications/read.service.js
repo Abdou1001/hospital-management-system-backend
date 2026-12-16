@@ -1,16 +1,20 @@
 import {supabase} from "../../config/supabase.js";
 import ApiError from "../../utils/ApiError.js";
 import {paginationResult} from "../../utils/pagination.js";
+import {
+    applyNotificationVisibility,
+    getVisibleNotificationIds,
+} from "./visibility.service.js";
 
 /**
  * Retrieves notifications visible to a device and their read state.
  *
- * @param {number|null} userId - Authenticated user ID, when available.
+ * @param {object} user - Authenticated database user.
  * @param {string|undefined} deviceId - Device identifier header.
  * @param {object} queryParams - Pagination query parameters.
  * @returns {Promise<{pagination: object, unreadCount: number, results: object[]}>}
  */
-export const getNotifications = async (userId, deviceId, queryParams) => {
+export const getNotifications = async (user, deviceId, queryParams) => {
     if (!deviceId) {
         throw new ApiError("Device ID مطلوب", 400);
     }
@@ -19,21 +23,14 @@ export const getNotifications = async (userId, deviceId, queryParams) => {
     const limit = queryParams.limit * 1 || 20;
     const from = (page - 1) * limit;
     const to = from + limit - 1;
-    let notificationsQuery = supabase
-        .from("notifications")
-        .select("*", {count: "exact"})
-        .is("user_id", null)
-        .order("created_at", {ascending: false})
-        .range(from, to);
-
-    if (userId) {
-        notificationsQuery = supabase
+    const notificationsQuery = applyNotificationVisibility(
+        supabase
             .from("notifications")
             .select("*", {count: "exact"})
-            .or(`user_id.eq.${userId},user_id.is.null`)
             .order("created_at", {ascending: false})
-            .range(from, to);
-    }
+            .range(from, to),
+        user,
+    );
 
     const {data: notifications, error: notificationsError, count} =
         await notificationsQuery;
@@ -42,16 +39,18 @@ export const getNotifications = async (userId, deviceId, queryParams) => {
         throw new ApiError("حدث خطأ أثناء جلب الإشعارات", 500);
     }
 
-    const notificationIds =
-        notifications?.map((notification) => notification.notification_id) || [];
+    const visibleNotificationIds = await getVisibleNotificationIds(user);
+    const notificationIds = notifications?.map((notification) => notification.notification_id) || [];
     let reads = [];
 
-    if (notificationIds.length > 0) {
+    const readIds = [...new Set([...notificationIds, ...visibleNotificationIds])];
+
+    if (readIds.length > 0) {
         const {data, error: readsError} = await supabase
             .from("notification_reads")
             .select("notification_id, read_at, is_deleted")
             .eq("device_id", deviceId)
-            .in("notification_id", notificationIds);
+            .in("notification_id", readIds);
 
         if (readsError) {
             throw new ApiError("حدث خطأ أثناء جلب حالة قراءة الإشعارات", 500);
@@ -77,9 +76,21 @@ export const getNotifications = async (userId, deviceId, queryParams) => {
                 return !read?.is_deleted;
             }) || [];
 
+    const visibleReadMap = new Map(
+        reads
+            .filter((read) => visibleNotificationIds.includes(read.notification_id))
+            .map((read) => [read.notification_id, read]),
+    );
+    const visibleResultsCount = visibleNotificationIds.filter(
+        (id) => !visibleReadMap.get(id)?.is_deleted,
+    ).length;
+    const unreadCount = visibleNotificationIds.filter(
+        (id) => !visibleReadMap.has(id),
+    ).length;
+
     return {
-        pagination: paginationResult(page, limit, count),
-        unreadCount: results.filter((notification) => !notification.is_read).length,
+        pagination: paginationResult(page, limit, visibleResultsCount),
+        unreadCount,
         results,
     };
 };
@@ -88,28 +99,22 @@ export const getNotifications = async (userId, deviceId, queryParams) => {
  * Retrieves one notification visible to a device and its read state.
  *
  * @param {string} id - Notification ID.
- * @param {number|null} userId - Authenticated user ID, when available.
+ * @param {object} user - Authenticated database user.
  * @param {string|undefined} deviceId - Device identifier header.
  * @returns {Promise<object>} Notification result.
  */
-export const getOneNotification = async (id, userId, deviceId) => {
+export const getOneNotification = async (id, user, deviceId) => {
     if (!deviceId) {
         throw new ApiError("Device ID مطلوب", 400);
     }
 
-    let query = supabase
-        .from("notifications")
-        .select("*")
-        .eq("notification_id", id)
-        .is("user_id", null);
-
-    if (userId) {
-        query = supabase
+    const query = applyNotificationVisibility(
+        supabase
             .from("notifications")
             .select("*")
-            .eq("notification_id", id)
-            .or(`user_id.eq.${userId},user_id.is.null`);
-    }
+            .eq("notification_id", id),
+        user,
+    );
 
     const {data: notification, error} = await query.maybeSingle();
 

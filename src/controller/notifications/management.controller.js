@@ -15,7 +15,7 @@ import {
 export const markNotificationAsRead = AsyncHandler(async (req, res) => {
     const read = await markNotificationAsReadService(
         req.params.id,
-        req.user?.user_id || null,
+        req.user,
         req.headers["x-device-id"],
     );
 
@@ -34,7 +34,7 @@ export const markNotificationAsRead = AsyncHandler(async (req, res) => {
  */
 export const markAllNotificationsAsRead = AsyncHandler(async (req, res) => {
     const updated = await markAllNotificationsAsReadService(
-        req.user?.user_id || null,
+        req.user,
         req.headers["x-device-id"],
     );
 
@@ -55,7 +55,7 @@ export const markAllNotificationsAsRead = AsyncHandler(async (req, res) => {
 export const deleteNotification = AsyncHandler(async (req, res) => {
     const notification = await deleteNotificationService(
         req.params.id,
-        req.user?.user_id || null,
+        req.user,
         req.headers["x-device-id"],
     );
 
@@ -74,7 +74,7 @@ export const deleteNotification = AsyncHandler(async (req, res) => {
  */
 export const deleteAllNotifications = AsyncHandler(async (req, res) => {
     const deleted = await deleteAllNotificationsService(
-        req.user?.user_id || null,
+        req.user,
         req.headers["x-device-id"],
     );
 

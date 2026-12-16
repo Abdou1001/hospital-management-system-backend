@@ -1,23 +1,21 @@
 import {supabase} from "../../config/supabase.js";
 import ApiError from "../../utils/ApiError.js";
+import {
+    applyNotificationVisibility,
+    getVisibleNotificationIds,
+} from "./visibility.service.js";
 
 /** Marks one accessible notification as read for the current device. */
-export const markNotificationAsRead = async (id, userId, deviceId) => {
+export const markNotificationAsRead = async (id, user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
 
-    let query = supabase
-        .from("notifications")
-        .select("notification_id")
-        .eq("notification_id", id)
-        .is("user_id", null);
-
-    if (userId) {
-        query = supabase
+    const query = applyNotificationVisibility(
+        supabase
             .from("notifications")
             .select("notification_id")
-            .eq("notification_id", id)
-            .or(`user_id.eq.${userId},user_id.is.null`);
-    }
+            .eq("notification_id", id),
+        user,
+    );
 
     const {data: notification, error: notificationError} =
         await query.maybeSingle();
@@ -48,25 +46,14 @@ export const markNotificationAsRead = async (id, userId, deviceId) => {
 };
 
 /** Marks every accessible notification as read for the current device. */
-export const markAllNotificationsAsRead = async (userId, deviceId) => {
+export const markAllNotificationsAsRead = async (user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
 
-    let query = supabase.from("notifications").select("notification_id").is("user_id", null);
+    const notificationIds = await getVisibleNotificationIds(user);
+    if (!notificationIds.length) return false;
 
-    if (userId) {
-        query = supabase
-            .from("notifications")
-            .select("notification_id")
-            .or(`user_id.eq.${userId},user_id.is.null`);
-    }
-
-    const {data: notifications, error} = await query;
-
-    if (error) throw new ApiError("حدث خطأ أثناء جلب الإشعارات", 500);
-    if (!notifications?.length) return false;
-
-    const reads = notifications.map((notification) => ({
-        notification_id: notification.notification_id,
+    const reads = notificationIds.map((notificationId) => ({
+        notification_id: notificationId,
         device_id: Number(deviceId),
         read_at: new Date().toISOString(),
         is_deleted: false,
@@ -83,22 +70,16 @@ export const markAllNotificationsAsRead = async (userId, deviceId) => {
 };
 
 /** Hides one accessible notification for the current device only. */
-export const deleteNotification = async (id, userId, deviceId) => {
+export const deleteNotification = async (id, user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
 
-    let query = supabase
-        .from("notifications")
-        .select("notification_id")
-        .eq("notification_id", id)
-        .is("user_id", null);
-
-    if (userId) {
-        query = supabase
+    const query = applyNotificationVisibility(
+        supabase
             .from("notifications")
             .select("notification_id")
-            .eq("notification_id", id)
-            .or(`user_id.eq.${userId},user_id.is.null`);
-    }
+            .eq("notification_id", id),
+        user,
+    );
 
     const {data: notification, error: notificationError} =
         await query.maybeSingle();
@@ -126,25 +107,14 @@ export const deleteNotification = async (id, userId, deviceId) => {
 };
 
 /** Hides every accessible notification for the current device only. */
-export const deleteAllNotifications = async (userId, deviceId) => {
+export const deleteAllNotifications = async (user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
 
-    let query = supabase.from("notifications").select("notification_id").is("user_id", null);
+    const notificationIds = await getVisibleNotificationIds(user);
+    if (!notificationIds.length) return false;
 
-    if (userId) {
-        query = supabase
-            .from("notifications")
-            .select("notification_id")
-            .or(`user_id.eq.${userId},user_id.is.null`);
-    }
-
-    const {data: notifications, error} = await query;
-
-    if (error) throw new ApiError("حدث خطأ أثناء جلب الإشعارات", 500);
-    if (!notifications?.length) return false;
-
-    const deletedNotifications = notifications.map((notification) => ({
-        notification_id: notification.notification_id,
+    const deletedNotifications = notificationIds.map((notificationId) => ({
+        notification_id: notificationId,
         device_id: Number(deviceId),
         is_deleted: true,
     }));

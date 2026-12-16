@@ -1,6 +1,6 @@
 import express from "express";
 
-import {optionalProtect} from "../middlewares/auth.middleware.js";
+import {protect} from "../middlewares/auth.middleware.js";
 
 import {
     getNotifications,
@@ -16,16 +16,16 @@ import {
 const router = express.Router();
 
 router
-    .get("/", optionalProtect, getNotifications)
+    .get("/", protect, getNotifications)
 
-    .patch("/read-all", optionalProtect, markAllNotificationsAsRead)
+    .patch("/read-all", protect, markAllNotificationsAsRead)
 
-    .delete("/", optionalProtect, deleteAllNotifications)
+    .delete("/", protect, deleteAllNotifications)
 
-    .get("/:id", optionalProtect, getOneNotification)
+    .get("/:id", protect, getOneNotification)
 
-    .patch("/:id/read", optionalProtect, markNotificationAsRead)
+    .patch("/:id/read", protect, markNotificationAsRead)
 
-    .delete("/:id", optionalProtect, deleteNotification);
+    .delete("/:id", protect, deleteNotification);
 
 export default router;

@@ -12,7 +12,7 @@ import {
  */
 export const getNotifications = AsyncHandler(async (req, res) => {
     const {pagination, unreadCount, results} = await getNotificationsService(
-        req.user?.user_id || null,
+        req.user,
         req.headers["x-device-id"],
         req.query,
     );
@@ -35,7 +35,7 @@ export const getNotifications = AsyncHandler(async (req, res) => {
 export const getOneNotification = AsyncHandler(async (req, res) => {
     const notification = await getOneNotificationService(
         req.params.id,
-        req.user?.user_id || null,
+        req.user,
         req.headers["x-device-id"],
     );
 

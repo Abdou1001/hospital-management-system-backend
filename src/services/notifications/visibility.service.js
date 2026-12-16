@@ -6,9 +6,9 @@ import ApiError from "../../utils/ApiError.js";
  * management operations. Dates are compared by PostgreSQL as timestamptz.
  */
 export const resolveNotificationUser = async (user) => {
-    if (!user?.user_id) {
-        throw new ApiError("يرجى تسجيل الدخول", 401);
-    }
+    // optionalProtect deliberately leaves req.user empty for guests. Guests
+    // have a valid, narrower notification scope and need no account lookup.
+    if (!user?.user_id) return null;
 
     if (user.created_at) return user;
 
@@ -26,7 +26,11 @@ export const resolveNotificationUser = async (user) => {
 };
 
 export const applyNotificationVisibility = (query, user) => {
-    if (!user?.user_id || !user.created_at) {
+    if (!user) {
+        return query.is("user_id", null);
+    }
+
+    if (!user.user_id || !user.created_at) {
         throw new ApiError("تعذر تجهيز نطاق الإشعارات", 500);
     }
 

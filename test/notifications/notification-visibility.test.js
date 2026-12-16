@@ -20,6 +20,11 @@ test("notification visibility starts at the authenticated account creation time"
     assert.match(visibility, /user_id\.eq\.\$\{Number\(user\.user_id\)\},user_id\.is\.null/);
 });
 
+test("guest notifications remain limited to public records", () => {
+    assert.match(visibility, /if \(!user\) \{\s*return query\.is\("user_id", null\);/);
+    assert.match(visibility, /if \(!user\?\.user_id\) return null/);
+});
+
 test("every read and management path uses the shared visibility scope", () => {
     assert.match(readService, /applyNotificationVisibility\(/);
     assert.match(managementService, /applyNotificationVisibility\(/);
@@ -29,7 +34,7 @@ test("every read and management path uses the shared visibility scope", () => {
     assert.match(readService, /getVisibleNotificationIds\(notificationUser\)/);
 });
 
-test("notification endpoints require an authenticated user", () => {
-    assert.match(route, /import \{protect\}/);
-    assert.doesNotMatch(route, /optionalProtect/);
+test("notification endpoints use optional authentication for device-scoped public access", () => {
+    assert.match(route, /import \{optionalProtect\}/);
+    assert.doesNotMatch(route, /import \{protect\}/);
 });

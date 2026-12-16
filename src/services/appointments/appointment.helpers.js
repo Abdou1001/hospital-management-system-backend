@@ -17,6 +17,7 @@ export const selectStatment = `
         doctor (
             doctor_id,
             full_name,
+            gender,
             path_image
         )
     )

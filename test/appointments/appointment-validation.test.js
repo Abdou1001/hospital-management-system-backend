@@ -8,7 +8,7 @@ import {
 process.env.SUPABASE_URL = "https://example.supabase.co";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
 
-const {assertScheduleDoctorMatch} = await import(
+const {assertScheduleDoctorMatch, selectStatment} = await import(
     "../../src/services/appointments/appointment.helpers.js"
 );
 
@@ -73,5 +73,12 @@ test("rejects a doctor assertion that does not match the selected schedule", () 
     assert.throws(
         () => assertScheduleDoctorMatch({doctor_id: 4, schedule: {doctor_id: 3}}),
         (error) => error.statusCode === 400,
+    );
+});
+
+test("includes the existing doctor gender field in appointment responses", () => {
+    assert.match(
+        selectStatment,
+        /doctor \(\s*doctor_id,\s*full_name,\s*gender,\s*path_image/s,
     );
 });

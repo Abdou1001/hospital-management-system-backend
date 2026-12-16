@@ -3,18 +3,20 @@ import ApiError from "../../utils/ApiError.js";
 import {
     applyNotificationVisibility,
     getVisibleNotificationIds,
+    resolveNotificationUser,
 } from "./visibility.service.js";
 
 /** Marks one accessible notification as read for the current device. */
 export const markNotificationAsRead = async (id, user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
+    const notificationUser = await resolveNotificationUser(user);
 
     const query = applyNotificationVisibility(
         supabase
             .from("notifications")
             .select("notification_id")
             .eq("notification_id", id),
-        user,
+        notificationUser,
     );
 
     const {data: notification, error: notificationError} =
@@ -48,8 +50,9 @@ export const markNotificationAsRead = async (id, user, deviceId) => {
 /** Marks every accessible notification as read for the current device. */
 export const markAllNotificationsAsRead = async (user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
+    const notificationUser = await resolveNotificationUser(user);
 
-    const notificationIds = await getVisibleNotificationIds(user);
+    const notificationIds = await getVisibleNotificationIds(notificationUser);
     if (!notificationIds.length) return false;
 
     const reads = notificationIds.map((notificationId) => ({
@@ -72,13 +75,14 @@ export const markAllNotificationsAsRead = async (user, deviceId) => {
 /** Hides one accessible notification for the current device only. */
 export const deleteNotification = async (id, user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
+    const notificationUser = await resolveNotificationUser(user);
 
     const query = applyNotificationVisibility(
         supabase
             .from("notifications")
             .select("notification_id")
             .eq("notification_id", id),
-        user,
+        notificationUser,
     );
 
     const {data: notification, error: notificationError} =
@@ -109,8 +113,9 @@ export const deleteNotification = async (id, user, deviceId) => {
 /** Hides every accessible notification for the current device only. */
 export const deleteAllNotifications = async (user, deviceId) => {
     if (!deviceId) throw new ApiError("Device ID مطلوب", 400);
+    const notificationUser = await resolveNotificationUser(user);
 
-    const notificationIds = await getVisibleNotificationIds(user);
+    const notificationIds = await getVisibleNotificationIds(notificationUser);
     if (!notificationIds.length) return false;
 
     const deletedNotifications = notificationIds.map((notificationId) => ({

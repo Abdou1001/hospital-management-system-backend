@@ -13,6 +13,8 @@ const [visibility, readService, managementService, route] = await Promise.all([
 ]);
 
 test("notification visibility starts at the authenticated account creation time", () => {
+    assert.match(visibility, /export const resolveNotificationUser = async/);
+    assert.match(visibility, /\.from\("user"\)/);
     assert.match(visibility, /user\.created_at/);
     assert.match(visibility, /\.gte\("created_at", user\.created_at\)/);
     assert.match(visibility, /user_id\.eq\.\$\{Number\(user\.user_id\)\},user_id\.is\.null/);
@@ -21,8 +23,10 @@ test("notification visibility starts at the authenticated account creation time"
 test("every read and management path uses the shared visibility scope", () => {
     assert.match(readService, /applyNotificationVisibility\(/);
     assert.match(managementService, /applyNotificationVisibility\(/);
-    assert.match(managementService, /getVisibleNotificationIds\(user\)/g);
-    assert.match(readService, /getVisibleNotificationIds\(user\)/);
+    assert.match(readService, /resolveNotificationUser\(user\)/);
+    assert.match(managementService, /resolveNotificationUser\(user\)/);
+    assert.match(managementService, /getVisibleNotificationIds\(notificationUser\)/g);
+    assert.match(readService, /getVisibleNotificationIds\(notificationUser\)/);
 });
 
 test("notification endpoints require an authenticated user", () => {

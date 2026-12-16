@@ -5,9 +5,29 @@ import ApiError from "../../utils/ApiError.js";
  * Adds the only notification visibility rule used by list, detail and
  * management operations. Dates are compared by PostgreSQL as timestamptz.
  */
+export const resolveNotificationUser = async (user) => {
+    if (!user?.user_id) {
+        throw new ApiError("يرجى تسجيل الدخول", 401);
+    }
+
+    if (user.created_at) return user;
+
+    const {data: account, error} = await supabase
+        .from("user")
+        .select("user_id, created_at")
+        .eq("user_id", user.user_id)
+        .maybeSingle();
+
+    if (error || !account?.created_at) {
+        throw new ApiError("تعذر التحقق من تاريخ إنشاء الحساب", 500);
+    }
+
+    return {...user, created_at: account.created_at};
+};
+
 export const applyNotificationVisibility = (query, user) => {
     if (!user?.user_id || !user.created_at) {
-        throw new ApiError("تعذر التحقق من بيانات حساب المستخدم", 401);
+        throw new ApiError("تعذر تجهيز نطاق الإشعارات", 500);
     }
 
     return query

@@ -4,6 +4,7 @@ import {paginationResult} from "../../utils/pagination.js";
 import {
     applyNotificationVisibility,
     getVisibleNotificationIds,
+    resolveNotificationUser,
 } from "./visibility.service.js";
 
 /**
@@ -19,6 +20,8 @@ export const getNotifications = async (user, deviceId, queryParams) => {
         throw new ApiError("Device ID مطلوب", 400);
     }
 
+    const notificationUser = await resolveNotificationUser(user);
+
     const page = queryParams.page * 1 || 1;
     const limit = queryParams.limit * 1 || 20;
     const from = (page - 1) * limit;
@@ -29,7 +32,7 @@ export const getNotifications = async (user, deviceId, queryParams) => {
             .select("*", {count: "exact"})
             .order("created_at", {ascending: false})
             .range(from, to),
-        user,
+        notificationUser,
     );
 
     const {data: notifications, error: notificationsError, count} =
@@ -39,7 +42,7 @@ export const getNotifications = async (user, deviceId, queryParams) => {
         throw new ApiError("حدث خطأ أثناء جلب الإشعارات", 500);
     }
 
-    const visibleNotificationIds = await getVisibleNotificationIds(user);
+    const visibleNotificationIds = await getVisibleNotificationIds(notificationUser);
     const notificationIds = notifications?.map((notification) => notification.notification_id) || [];
     let reads = [];
 
@@ -108,12 +111,14 @@ export const getOneNotification = async (id, user, deviceId) => {
         throw new ApiError("Device ID مطلوب", 400);
     }
 
+    const notificationUser = await resolveNotificationUser(user);
+
     const query = applyNotificationVisibility(
         supabase
             .from("notifications")
             .select("*")
             .eq("notification_id", id),
-        user,
+        notificationUser,
     );
 
     const {data: notification, error} = await query.maybeSingle();

@@ -27,14 +27,16 @@ export const statisticsDashboard = AsyncHandler(async (req, res) => {
  * @access Private (Admin)
  */
 export const appointmentsChart = AsyncHandler(async (req, res) => {
-    const {message, year, results, statistics} = await appointmentsChartService(
+    const {message, year, month, results, statistics} = await appointmentsChartService(
         req.query.year,
+        req.query.month,
     );
 
     res.status(200).json({
         status: "success",
         message,
         year,
+        month,
         results,
         statistics,
     });

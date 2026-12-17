@@ -1,7 +1,7 @@
 import {supabase} from "../../config/supabase.js";
 import {CACHE_KEYS} from "../../config/cache.js";
 import {STORAGE_BUCKETS} from "../../config/storage.js";
-import {deleteCache} from "../cache.service.js";
+import {deleteByPattern, deleteCache} from "../cache.service.js";
 import {
     createSignedImageUrl,
     getPublicImageUrl,
@@ -51,7 +51,7 @@ export const invalidateAppointmentCache = async (appointmentDate) => {
         ? new Date(appointmentDate).getFullYear()
         : new Date().getFullYear();
 
-    await deleteCache(`${CACHE_KEYS.APPOINTMENTS_CHART}:${appointmentYear}`);
+    await deleteByPattern(`${CACHE_KEYS.APPOINTMENTS_CHART}:${appointmentYear}:*`);
     await deleteCache(CACHE_KEYS.DASHBOARD);
 };
 

@@ -178,15 +178,29 @@ export const statisticsDashboard = async () => {
  * Retrieves cached or calculated monthly appointment chart data.
  *
  * @param {number|string|undefined} requestedYear - Optional chart year.
- * @returns {Promise<{message: string, year: number, results: object[], statistics: object}>}
+ * @param {number|string|undefined} requestedMonth - Optional chart month (1-12).
+ * @returns {Promise<{message: string, year: number, month: number|null, results: object[], statistics: object}>}
  */
-export const appointmentsChart = async (requestedYear) => {
-    const year = Number(requestedYear) || new Date().getFullYear();
-    const cacheKey = `${CACHE_KEYS.APPOINTMENTS_CHART}:${year}`;
+export const appointmentsChart = async (requestedYear, requestedMonth) => {
+    const currentDate = new Date();
+    const currentYear = currentDate.getFullYear();
+    const parsedYear = Number(requestedYear);
+    const year = Number.isInteger(parsedYear) && parsedYear >= 2000 && parsedYear <= 2100
+        ? parsedYear
+        : currentYear;
+    const hasRequestedMonth = requestedMonth !== undefined && requestedMonth !== "";
+    const parsedMonth = Number(requestedMonth);
+
+    if (hasRequestedMonth && (!Number.isInteger(parsedMonth) || parsedMonth < 1 || parsedMonth > 12)) {
+        throw new ApiError("الشهر المحدد غير صالح", 400);
+    }
+
+    const month = hasRequestedMonth ? parsedMonth : null;
+    const cacheKey = `${CACHE_KEYS.APPOINTMENTS_CHART}:${year}:${month ?? "all"}`;
     const cachedChart = await getCache(cacheKey);
 
     if (cachedChart) {
-        return {message: "تم جلب البيانات من Redis", year, ...cachedChart};
+        return {message: "تم جلب البيانات من Redis", year, month, ...cachedChart};
     }
 
     const {data, error} = await supabase.rpc("get_appointments_by_month", {
@@ -197,11 +211,23 @@ export const appointmentsChart = async (requestedYear) => {
         throw new ApiError("حدث خطأ أثناء جلب بيانات الرسم البياني", 500);
     }
 
-    const currentMonth = new Date().getMonth() + 1;
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const totalsByMonth = new Map(
+        (data || []).map((item) => [item.month_number, Number(item.total) || 0]),
+    );
+    const allMonths = monthNames.map((month_name, index) => ({
+        month_number: index + 1,
+        month_name,
+        total: totalsByMonth.get(index + 1) ?? 0,
+    }));
+    const results = month
+        ? allMonths.filter((item) => item.month_number === month)
+        : allMonths;
+    const selectedMonth = month ?? (year === currentYear ? currentDate.getMonth() + 1 : 12);
     const currentMonthAppointments =
-        data.find((item) => item.month_number === currentMonth)?.total ?? 0;
+        totalsByMonth.get(selectedMonth) ?? 0;
     const previousMonthAppointments =
-        data.find((item) => item.month_number === currentMonth - 1)?.total ?? 0;
+        selectedMonth > 1 ? totalsByMonth.get(selectedMonth - 1) ?? 0 : 0;
     let growth = 0;
 
     if (previousMonthAppointments > 0) {
@@ -215,7 +241,7 @@ export const appointmentsChart = async (requestedYear) => {
     }
 
     const response = {
-        results: data,
+        results,
         statistics: {
             currentMonthAppointments,
             previousMonthAppointments,
@@ -225,5 +251,5 @@ export const appointmentsChart = async (requestedYear) => {
 
     await setCache(cacheKey, response, CACHE_TTL.DASHBOARD);
 
-    return {message: "تم جلب البيانات بنجاح", year, ...response};
+    return {message: "تم جلب البيانات بنجاح", year, month, ...response};
 };

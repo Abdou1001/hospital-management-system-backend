@@ -71,7 +71,7 @@ PUT /api/users/14/reception-doctors
 
 Notifications تستخدم optional cookie وheader `X-Device-Id`. `GET /api/notifications` يدعم pagination؛ `GET /:id`; `PATCH /read-all`, `PATCH /:id/read`, `DELETE /`, `DELETE /:id`. الزائر يرى الإشعارات العامة فقط ويتعامل معها على جهازه فقط. المستخدم المصادق عليه يرى الإشعارات العامة وإشعاراته الخاصة التي أُنشئت عند أو بعد `user.created_at`؛ ويطبق الـBackend النطاق نفسه على العدّ والقراءة والحذف.
 `POST /api/devices`, `DELETE /api/devices`: optional auth، JSON `{expo_push_token,platform}`؛ token مملوك لحساب آخر يرفض.  
-Dashboard admin: `GET /api/dashboard/statistics`; `GET /appointments-chart?year=YYYY`.
+Dashboard admin: `GET /api/dashboard/statistics`; `GET /appointments-chart?year=YYYY&month=1..12`، وحقل `month` اختياري لتصفية الرسم البياني لشهر محدد.
 
 ## FormData وfetch
 

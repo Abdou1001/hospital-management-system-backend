@@ -1,7 +1,7 @@
 import {supabase} from "../../config/supabase.js";
 import {CACHE_KEYS} from "../../config/cache.js";
 import {STORAGE_BUCKETS} from "../../config/storage.js";
-import {deleteCache} from "../cache.service.js";
+import {deleteByPattern, deleteCache} from "../cache.service.js";
 import {
     rollbackUploadedImage,
     uploadAndProcessImage,
@@ -119,13 +119,13 @@ export const createAppointmentForUser = async ({body, userId, file}) => {
             : new Date().getFullYear();
         const currentYear = new Date().getFullYear();
 
-        await deleteCache(
-            `${CACHE_KEYS.APPOINTMENTS_CHART}:${appointmentYear}`,
+        await deleteByPattern(
+            `${CACHE_KEYS.APPOINTMENTS_CHART}:${appointmentYear}:*`,
         );
 
         if (appointmentYear !== currentYear)
-            await deleteCache(
-                `${CACHE_KEYS.APPOINTMENTS_CHART}:${currentYear}`,
+            await deleteByPattern(
+                `${CACHE_KEYS.APPOINTMENTS_CHART}:${currentYear}:*`,
             );
 
         await deleteCache(CACHE_KEYS.DASHBOARD);

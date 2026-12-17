@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import test from "node:test";
 import {
     insertAppointmentSchema,
@@ -11,6 +12,10 @@ process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
 const {assertScheduleDoctorMatch, selectStatment} = await import(
     "../../src/services/appointments/appointment.helpers.js"
 );
+const {changeAppointmentStatus} = await import(
+    "../../src/services/appointments/status.service.js"
+);
+const {supabase} = await import("../../src/config/supabase.js");
 
 const appointmentPayload = {
     schedule_id: 10,
@@ -81,4 +86,164 @@ test("includes the existing doctor gender field in appointment responses", () =>
         selectStatment,
         /doctor \(\s*doctor_id,\s*full_name,\s*gender,\s*path_image/s,
     );
+});
+
+test("approves without issuing an empty admin-notes update after the lock RPC", async () => {
+    const originalFrom = supabase.from;
+    const originalRpc = supabase.rpc;
+    const pendingAppointment = {
+        appointment_id: 42,
+        appointment_date: "2026-11-25",
+        doctor_id: 3,
+        status: "pending",
+        user_id: 9,
+        doctor_schedule: null,
+        payment_receipt: null,
+    };
+    const approvedAppointment = {...pendingAppointment, status: "approved"};
+    let appointmentSelectCount = 0;
+    let updateCalled = false;
+    let rpcArgs;
+
+    supabase.from = (table) => {
+        if (table === "appointment") {
+            return {
+                select() {
+                    return this;
+                },
+                eq() {
+                    return this;
+                },
+                update() {
+                    updateCalled = true;
+                    return this;
+                },
+                async single() {
+                    appointmentSelectCount += 1;
+                    return {
+                        data: appointmentSelectCount === 1
+                            ? pendingAppointment
+                            : approvedAppointment,
+                        error: null,
+                    };
+                },
+            };
+        }
+
+        if (table === "notifications") {
+            return {
+                insert() {
+                    return this;
+                },
+                select() {
+                    return this;
+                },
+                async single() {
+                    return {data: {notification_id: 1}, error: null};
+                },
+            };
+        }
+
+        if (table === "user_devices") {
+            return {
+                select() {
+                    return this;
+                },
+                eq() {
+                    return this;
+                },
+                then(resolve) {
+                    return resolve({data: [], error: null});
+                },
+            };
+        }
+
+        throw new Error(`Unexpected table: ${table}`);
+    };
+    supabase.rpc = async (name, args) => {
+        rpcArgs = {name, args};
+        return {data: 42, error: null};
+    };
+
+    try {
+        const appointment = await changeAppointmentStatus({
+            id: 42,
+            status: "approved",
+            admin_notes: undefined,
+            user: {user_id: 1, role: "admin"},
+        });
+
+        assert.equal(appointment.status, "approved");
+        assert.equal(updateCalled, false);
+        assert.deepEqual(rpcArgs, {
+            name: "approve_appointment_with_lock",
+            args: {p_appointment_id: 42, p_actor_user_id: 1},
+        });
+    } finally {
+        supabase.from = originalFrom;
+        supabase.rpc = originalRpc;
+    }
+});
+
+test("reconciles an already approved appointment without a second RPC or notification", async () => {
+    const originalFrom = supabase.from;
+    const originalRpc = supabase.rpc;
+    const appointment = {
+        appointment_id: 42,
+        appointment_date: "2026-11-25",
+        doctor_id: 3,
+        status: "approved",
+        user_id: 9,
+        doctor_schedule: null,
+        payment_receipt: null,
+    };
+    let rpcCalled = false;
+
+    supabase.from = (table) => {
+        if (table !== "appointment") throw new Error(`Unexpected table: ${table}`);
+
+        return {
+            select() {
+                return this;
+            },
+            eq() {
+                return this;
+            },
+            async single() {
+                return {data: appointment, error: null};
+            },
+        };
+    };
+    supabase.rpc = async () => {
+        rpcCalled = true;
+        return {data: null, error: null};
+    };
+
+    try {
+        const result = await changeAppointmentStatus({
+            id: 42,
+            status: "approved",
+            user: {user_id: 1, role: "admin"},
+        });
+
+        assert.equal(result.status, "approved");
+        assert.equal(rpcCalled, false);
+    } finally {
+        supabase.from = originalFrom;
+        supabase.rpc = originalRpc;
+    }
+});
+
+test("keeps the approval lock RPC aligned with doctor-scoped Reception access", async () => {
+    const migration = await readFile(
+        new URL(
+            "../../supabase/migrations/20261217000000_align_appointment_approval_reception_access.sql",
+            import.meta.url,
+        ),
+        "utf8",
+    );
+
+    assert.match(migration, /FROM public\.reception_doctors/);
+    assert.match(migration, /doctor_id = v_appointment\.doctor_id/);
+    assert.doesNotMatch(migration, /v_appointment\.depart_id/);
 });

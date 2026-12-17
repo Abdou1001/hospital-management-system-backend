@@ -8,6 +8,14 @@ import {
 } from "./appointment.helpers.js";
 import {assertReceptionAppointmentAccess} from "./receptionAuthorization.service.js";
 
+const invalidateAppointmentCacheSafely = async (appointmentDate) => {
+    try {
+        await invalidateAppointmentCache(appointmentDate);
+    } catch (error) {
+        console.error("هناك مشكلة في حذف كاش الحجوزات:", error);
+    }
+};
+
 /** Changes an appointment status after Reception doctor authorization. */
 export const changeAppointmentStatus = async ({id, status, admin_notes, user}) => {
     const allowedStatuses = ["pending", "approved", "rejected", "cancelled"];
@@ -27,8 +35,17 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
 
     if (appointment.status === "cancelled")
         throw new ApiError("لا يمكن تعديل حالة حجز ملغي", 400);
-    if (appointment.status === status)
+    if (appointment.status === status) {
+        // Approval is idempotent so a client that lost the successful response
+        // can reconcile its cache without sending a second notification.
+        if (status === "approved") {
+            await invalidateAppointmentCacheSafely(appointment.appointment_date);
+            await formatAppointment(appointment);
+            return appointment;
+        }
+
         throw new ApiError("الحجز بهذه الحالة بالفعل", 400);
+    }
 
     if (status === "approved") {
         // 1. Authorize and transition the pending reservation under PostgreSQL row locks.
@@ -44,8 +61,32 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
             throw new ApiError("ليس لديك صلاحية لإدارة هذا الحجز", 403);
         if (approvalError?.message?.includes("APPOINTMENT_NOT_FOUND"))
             throw new ApiError("الحجز غير موجود", 404);
-        if (approvalError?.message?.includes("APPOINTMENT_NOT_PENDING"))
+        if (approvalError?.message?.includes("APPOINTMENT_NOT_PENDING")) {
+            // Another authorized device may have completed the same approval
+            // after the initial read. Return that successful final state only
+            // when it is actually approved; never notify again from this path.
+            const {data: currentAppointment, error: currentAppointmentError} =
+                await supabase
+                    .from("appointment")
+                    .select(selectStatment)
+                    .eq("appointment_id", id)
+                    .single();
+
+            if (!currentAppointment || currentAppointmentError)
+                throw new ApiError("حدث خطأ أثناء التحقق من حالة الحجز", 500);
+
+            await assertReceptionAppointmentAccess(currentAppointment, user);
+
+            if (currentAppointment.status === "approved") {
+                await invalidateAppointmentCacheSafely(
+                    currentAppointment.appointment_date,
+                );
+                await formatAppointment(currentAppointment);
+                return currentAppointment;
+            }
+
             throw new ApiError("لا يمكن اعتماد حجز تمت مراجعته", 400);
+        }
         if (approvalError?.message?.includes("APPOINTMENT_SCHEDULE_UNAVAILABLE"))
             throw new ApiError("هذا الدوام غير متاح حالياً", 400);
         if (approvalError)
@@ -73,14 +114,13 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
     }
 
     // Persist approval notes only after the protected approval transition succeeds.
-    const updatePayload = status === "approved" ? {admin_notes} : {};
     let changedAppointment;
     let changeError;
 
-    if (status === "approved") {
+    if (status === "approved" && admin_notes !== undefined) {
         ({data: changedAppointment, error: changeError} = await supabase
             .from("appointment")
-            .update(updatePayload)
+            .update({admin_notes})
             .eq("appointment_id", id)
             .eq("status", status)
             .select(selectStatment)
@@ -96,7 +136,7 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
     if (!changedAppointment || changeError)
         throw new ApiError("حدث خطأ أثناء تحديث حالة الحجز", 400);
 
-    await invalidateAppointmentCache(
+    await invalidateAppointmentCacheSafely(
         changedAppointment?.appointment_date || appointment?.appointment_date,
     );
 
@@ -167,7 +207,7 @@ export const cancelUserAppointment = async ({id, userId, user}) => {
     if (!cancelledAppointment || cancelError)
         throw new ApiError("حدث خطأ أثناء إلغاء الحجز", 400);
 
-    await invalidateAppointmentCache(
+    await invalidateAppointmentCacheSafely(
         cancelledAppointment?.appointment_date || appointment?.appointment_date,
     );
 

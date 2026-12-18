@@ -65,6 +65,18 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
             },
         );
 
+        if (statusError) {
+            console.error("فشل RPC تحديث حالة الحجز:", {
+                appointmentId: Number(id),
+                actorUserId: user.user_id,
+                status,
+                code: statusError.code,
+                message: statusError.message,
+                details: statusError.details,
+                hint: statusError.hint,
+            });
+        }
+
         if (statusError?.message?.includes("APPOINTMENT_ACCESS_DENIED"))
             throw new ApiError("ليس لديك صلاحية لإدارة هذا الحجز", 403);
         if (statusError?.message?.includes("APPOINTMENT_NOT_FOUND"))

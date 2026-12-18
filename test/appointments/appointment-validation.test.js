@@ -234,6 +234,88 @@ test("reconciles an already approved appointment without a second RPC or notific
     }
 });
 
+test("rejects through the status RPC and returns its JSON object without a second appointment query", async () => {
+    const originalFrom = supabase.from;
+    const originalRpc = supabase.rpc;
+    const rejectedAppointment = {
+        appointment_id: 42,
+        appointment_date: "2026-11-25",
+        doctor_id: 3,
+        status: "rejected",
+        user_id: 9,
+        admin_notes: "سبب الرفض",
+        doctor_schedule: null,
+        payment_receipt: null,
+    };
+    let rpcArgs;
+    let appointmentQueryCount = 0;
+
+    supabase.from = (table) => {
+        if (table === "appointment") {
+            appointmentQueryCount += 1;
+            throw new Error("The rejection path must use the RPC result directly");
+        }
+
+        if (table === "notifications") {
+            return {
+                insert() {
+                    return this;
+                },
+                select() {
+                    return this;
+                },
+                async single() {
+                    return {data: {notification_id: 1}, error: null};
+                },
+            };
+        }
+
+        if (table === "user_devices") {
+            return {
+                select() {
+                    return this;
+                },
+                eq() {
+                    return this;
+                },
+                then(resolve) {
+                    return resolve({data: [], error: null});
+                },
+            };
+        }
+
+        throw new Error(`Unexpected table: ${table}`);
+    };
+    supabase.rpc = async (name, args) => {
+        rpcArgs = {name, args};
+        return {data: rejectedAppointment, error: null};
+    };
+
+    try {
+        const appointment = await changeAppointmentStatus({
+            id: 42,
+            status: "rejected",
+            admin_notes: "سبب الرفض",
+            user: {user_id: 1, role: "admin"},
+        });
+
+        assert.equal(appointment.status, "rejected");
+        assert.equal(appointmentQueryCount, 0);
+        assert.deepEqual(rpcArgs, {
+            name: "change_appointment_status_with_reception_access",
+            args: {
+                p_appointment_id: 42,
+                p_actor_user_id: 1,
+                p_status: "rejected",
+                p_admin_note: "سبب الرفض",
+            },
+        });
+    } finally {
+        supabase.from = originalFrom;
+        supabase.rpc = originalRpc;
+    }
+});
+
 test("keeps the approval lock RPC aligned with doctor-scoped Reception access", async () => {
     const migration = await readFile(
         new URL(

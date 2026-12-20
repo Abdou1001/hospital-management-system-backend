@@ -17,6 +17,7 @@ const invalidateAppointmentCacheSafely = async (appointmentDate) => {
 };
 
 const notifyAppointmentStatusChange = async (appointment, status) => {
+    if (!appointment.user_id || appointment.status !== status) return;
     try {
         await sendNotificationToUser({
             userId: appointment.user_id,
@@ -240,6 +241,8 @@ export const cancelUserAppointment = async ({id, userId, user}) => {
         .from("appointment")
         .update({status: "cancelled"})
         .eq("appointment_id", id)
+        .eq("user_id", userId)
+        .eq("status", "pending")
         .select(selectStatment)
         .single();
 

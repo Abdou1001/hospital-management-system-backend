@@ -56,7 +56,7 @@ export const forgetPassword = async ({phone_number}) => {
 
     // 6. Send reset OTP through WhatsApp
     try {
-        await sendOTP(phone, otp);
+        await sendOTP(phone, otp, user.user_id, "password_reset_code");
     } catch {
         // Clear reset data if WhatsApp delivery fails
         await supabase

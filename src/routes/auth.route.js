@@ -11,7 +11,8 @@ import {
     resendOTP,
     verifyPhoneOTP,
 } from "../controller/auth/otp.controller.js";
-import {getMe} from "../controller/auth/account.controller.js";
+import {getMe, deleteMyAccount, getAccountEligibility} from "../controller/auth/account.controller.js";
+import ApiError from "../utils/ApiError.js";
 import {
     changePhoneNumber,
     resendChangePhoneOTP,
@@ -24,6 +25,7 @@ import {
 } from "../controller/auth/password.controller.js";
 import {
     loginSchema,
+    deleteMyAccountSchema,
     registerSchema,
     forgotPasswordSchema,
     verifyPasswordResetCodeSchema,
@@ -37,9 +39,10 @@ import {
 import {validate} from "../middlewares/validation.middleware.js";
 import {
     authRateLimit,
+    deleteAccountRateLimit,
     otpRateLimit,
 } from "../middlewares/rateLimit.middleware.js";
-import {protect} from "../middlewares/auth.middleware.js";
+import {protect, optionalProtect, allowedTo} from "../middlewares/auth.middleware.js";
 
 // api/auth/{router}
 
@@ -68,6 +71,21 @@ router.post("/resend-otp", otpRateLimit, validate(resendOTPSchema), resendOTP);
 router.post("/logout", logout);
 
 router.get("/me", protect, getMe);
+
+// Require a non-simple request via the same-origin Next rewrite or native client.
+const confirmDeletion = (req, res, next) => {
+    const site = req.get("Sec-Fetch-Site");
+    if (!req.is("application/json") || req.get("X-Confirm-Deletion") !== "1" ||
+        (site && site !== "same-origin"))
+        return next(new ApiError("طلب حذف غير صالح", 403));
+    next();
+};
+
+router.get("/account/eligibility", protect, getAccountEligibility);
+router.delete("/account", protect, allowedTo("user"), deleteAccountRateLimit, confirmDeletion,
+    validate(deleteMyAccountSchema), deleteMyAccount);
+router.post("/account/delete-with-credentials", deleteAccountRateLimit, confirmDeletion,
+    optionalProtect, validate(deleteMyAccountSchema), deleteMyAccount);
 
 // Change Phone Number
 router.post(

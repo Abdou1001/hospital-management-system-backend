@@ -1,4 +1,6 @@
 import axios from "axios";
+import {supabase} from "../config/supabase.js";
+import {hashOTP} from "../utils/otp.js";
 import {normalizeYemenPhone} from "../utils/phone.js";
 
 const TEXTBEE_API_KEY = process.env.TEXTBEE_API_KEY;
@@ -49,7 +51,10 @@ export const sendSMS = async (phoneNumber, message) => {
  * @param {string} otp - One-time password to send.
  * @returns {Promise<object>} TextBee delivery response.
  */
-export const sendOTP = async (phoneNumber, otp) => {
+export const sendOTP = async (phoneNumber, otp, userId, field = "phone_otp") => {
+    const {data, error} = await supabase.from("user").select("user_id")
+        .eq("user_id", userId).eq(field, hashOTP(otp)).maybeSingle();
+    if (error || !data) throw new Error("تعذر التحقق من طلب الرمز");
     try {
         return await sendSMS(phoneNumber, `رمز التحقق الخاص بك هو: ${otp}`);
     } catch (error) {

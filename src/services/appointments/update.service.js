@@ -56,6 +56,8 @@ export const updateUserAppointment = async ({id, userId, body, file, user}) => {
         .from("appointment")
         .update(personalInfo)
         .eq("appointment_id", id)
+        .eq("user_id", userId)
+        .eq("status", "pending")
         .select(selectStatment)
         .single();
 

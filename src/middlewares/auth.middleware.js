@@ -41,8 +41,9 @@ export const protect = AsyncHandler(async (req, res, next) => {
         .eq("user_id", decoded.user_id)
         .single();
 
-    // If user not found
-    if (error || !user) return next(new ApiError("المستخدم غير موجود", 401));
+    // A transient database outage is not proof that a session was revoked.
+    if (error && error.code !== "PGRST116") return next(new ApiError("تعذر التحقق من الجلسة", 503));
+    if (!user) return next(new ApiError("المستخدم غير موجود", 401));
 
     // Check if user changed password after token was created
     if (user.password_changed_at) {
@@ -93,8 +94,9 @@ export const optionalProtect = AsyncHandler(async (req, res, next) => {
         .eq("user_id", decoded.user_id)
         .single();
 
+    if (error && error.code !== "PGRST116") return next(new ApiError("تعذر التحقق من الجلسة", 503));
     // Token exists but user doesn't
-    if (error || !user) {
+    if (!user) {
         return next(new ApiError("المستخدم غير موجود", 401));
     }
 

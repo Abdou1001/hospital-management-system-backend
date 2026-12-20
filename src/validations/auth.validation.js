@@ -1,4 +1,10 @@
 import {z} from "zod";
+import {isValidYemenPhone} from "../utils/phone.js";
+
+export const deleteMyAccountSchema = z.strictObject({
+    phone_number: z.string().max(24).refine(isValidYemenPhone, "رقم الهاتف اليمني غير صالح"),
+    current_password: z.string().min(1).max(1024),
+});
 
 import {supabase} from "../config/supabase.js";
 

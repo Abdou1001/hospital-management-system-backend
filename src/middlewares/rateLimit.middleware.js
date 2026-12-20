@@ -18,6 +18,14 @@ export const authRateLimit = rateLimit({
     legacyHeaders: false,
 });
 
+export const deleteAccountRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {status: "fail", message: "محاولات كثيرة، يرجى المحاولة بعد 15 دقيقة."},
+});
+
 export const otpRateLimit = rateLimit({
     windowMs: 5 * 60 * 1000,
 

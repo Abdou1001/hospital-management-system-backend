@@ -49,7 +49,7 @@ export const changePhoneNumber = async ({userId, phone_number}) => {
 
     // 5. Send OTP to the new phone number
     try {
-        await sendOTP(phone, otp);
+        await sendOTP(phone, otp, userId);
     } catch {
         throw new ApiError("فشل إرسال رمز التحقق عبر واتساب", 500);
     }
@@ -139,7 +139,7 @@ export const resendChangePhoneOTP = async ({userId}) => {
 
     // 5. Send OTP to the pending phone number.
     try {
-        await sendOTP(user.new_phone_number, otp);
+        await sendOTP(user.new_phone_number, otp, userId);
     } catch {
         throw new ApiError("فشل إرسال رمز التحقق عبر واتساب", 500);
     }

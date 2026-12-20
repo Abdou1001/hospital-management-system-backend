@@ -119,7 +119,7 @@ export const resendOTP = async ({phone_number}) => {
 
     // 6. Send OTP via WhatsApp
     try {
-        await sendOTP(phone, otp);
+        await sendOTP(phone, otp, user.user_id);
     } catch {
         throw new ApiError(
             "فشل إرسال رمز التحقق عبر واتساب، حاول مرة أخرى",

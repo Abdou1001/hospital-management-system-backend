@@ -30,6 +30,9 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
         {p_appointment: appointmentData},
     );
 
+    if (error?.message?.includes("APPOINTMENT_USER_UNAVAILABLE"))
+        throw new ApiError("الحساب غير متاح، يرجى تسجيل الدخول مجددًا", 401);
+
     if (error?.message?.includes("DOCTOR_BOOKING_CLOSED")) {
         throw new ApiError("حجوزات هذا الطبيب متوقفة حاليًا.", 400);
     }

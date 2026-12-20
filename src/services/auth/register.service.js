@@ -62,7 +62,7 @@ export const register = async ({
         }
 
         // Send another OTP to the registered phone
-        await sendOTP(phone, otp);
+        await sendOTP(phone, otp, existingUser.user_id);
 
         // Existing account, no new user created
         return false;
@@ -98,13 +98,13 @@ export const register = async ({
 
     // 7. Handle account creation errors
     if (error) {
-        console.error(error);
+        // Database errors can include unique phone and email values.
 
         throw new ApiError("حدث خطأ أثناء إنشاء الحساب، حاول مرة أخرى", 400);
     }
 
     // 8. Send verification OTP through WhatsApp
-    await sendOTP(phone, otp);
+    await sendOTP(phone, otp, user.user_id);
 
     return true;
 };

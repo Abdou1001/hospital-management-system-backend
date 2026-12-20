@@ -13,6 +13,6 @@ const serviceSource = await readFile(
 test("requires the claimed lease token before completing or retrying a task", () => {
     const leaseMatches = serviceSource.match(/\.eq\("lease_token", task\.lease_token\)/g) || [];
 
-    assert.equal(leaseMatches.length, 2);
+    assert.equal(leaseMatches.length, 3);
     assert.match(serviceSource, /lease lost/);
 });

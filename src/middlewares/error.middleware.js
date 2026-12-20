@@ -1,4 +1,5 @@
 import ApiError from "../utils/ApiError.js";
+import {getAuthenticationCookieOptions} from "../services/auth/auth.helpers.js";
 
 
 // @Desc Handle invalid token
@@ -25,13 +26,19 @@ const handleZodError = (err) => ({
 // @Desc Global error middleware
 export const globalError = (err, req, res, next) => {
 
-    const statusCode = +err.statusCode || 500;
-
     if (err.name === "JsonWebTokenError")
         err = handleJwtInvalidSignature();
 
     if (err.name === "TokenExpiredError")
         err = handleJwtExpired();
+
+    const statusCode = +err.statusCode || 500;
+
+    if (statusCode === 401 && req.cookies?.token && !req.user &&
+        (req.path === "/api/auth/me" || req.path.startsWith("/api/auth/account"))) {
+        const {maxAge, ...options} = getAuthenticationCookieOptions();
+        res.clearCookie("token", options);
+    }
 
     if (err.name === "ZodError")
         return res.status(400).json(handleZodError(err));

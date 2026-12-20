@@ -130,6 +130,14 @@ test("approves without issuing an empty admin-notes update after the lock RPC", 
             };
         }
 
+        if (table === "user") {
+            return {
+                select() { return this; },
+                eq() { return this; },
+                maybeSingle() { return {data: {user_id: 1}}; },
+            };
+        }
+
         if (table === "notifications") {
             return {
                 insert() {
@@ -254,6 +262,14 @@ test("rejects through the status RPC and returns its JSON object without a secon
         if (table === "appointment") {
             appointmentQueryCount += 1;
             throw new Error("The rejection path must use the RPC result directly");
+        }
+
+        if (table === "user") {
+            return {
+                select() { return this; },
+                eq() { return this; },
+                maybeSingle() { return {data: {user_id: 1}}; },
+            };
         }
 
         if (table === "notifications") {

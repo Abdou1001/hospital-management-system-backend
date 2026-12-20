@@ -15,12 +15,14 @@ const createExpoTimeoutSignal = () => AbortSignal.timeout(EXPO_PUSH_TIMEOUT_MS);
 // ============================================================
 
 export const createNotification = async ({
-    userId = null,
+    userId,
     title,
     message,
     type,
     data = {},
 }) => {
+    if (userId === undefined || (userId === null && type === "appointment"))
+        throw new Error("Missing notification recipient");
     const {data: notification, error} = await supabase
         .from("notifications")
         .insert({
@@ -86,6 +88,7 @@ const getAllActiveDevices = async () => {
 
 export const sendPushNotification = async ({
     tokens,
+    canSend,
     title,
     message,
     data = {},
@@ -101,6 +104,7 @@ export const sendPushNotification = async ({
     const BATCH_SIZE = 100;
 
     for (let i = 0; i < tokens.length; i += BATCH_SIZE) {
+        if (canSend && !(await canSend())) break;
         const batch = tokens.slice(i, i + BATCH_SIZE);
 
         const messages = batch.map((token) => ({
@@ -154,10 +158,12 @@ export const sendPushNotification = async ({
  */
 export const sendPushNotificationToUser = async ({
     userId,
+    canSend,
     title,
     message,
     data = {},
 }) => {
+    if (!userId) return;
     const devices = await getUserDevices(userId);
     const tokens = devices
         .map((device) => device.expo_push_token)
@@ -169,6 +175,7 @@ export const sendPushNotificationToUser = async ({
 
     const pushResult = await sendPushNotification({
         tokens,
+        canSend,
         title,
         message,
         data,
@@ -181,6 +188,13 @@ export const sendPushNotificationToUser = async ({
 // Send notification to specific user
 // ============================================================
 
+const recipientExists = async (userId) => {
+    const {data, error} = await supabase.from("user").select("user_id")
+        .eq("user_id", userId).maybeSingle();
+    if (error) throw new Error("Could not check notification recipient");
+    return Boolean(data);
+};
+
 export const sendNotificationToUser = async ({
     userId,
     title,
@@ -190,6 +204,7 @@ export const sendNotificationToUser = async ({
 }) => {
     // --------------------------------------------------------
     // 1. Create notification in database
+    if (!userId || !(await recipientExists(userId))) return;
     // --------------------------------------------------------
 
     const notification = await createNotification({
@@ -223,6 +238,7 @@ export const sendNotificationToUser = async ({
     if (tokens.length > 0) {
         pushResult = await sendPushNotification({
             tokens,
+            canSend: () => recipientExists(userId),
             title,
             message,
             data: {

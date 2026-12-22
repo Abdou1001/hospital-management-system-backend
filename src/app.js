@@ -33,7 +33,9 @@ dotenv.config();
 // Use Express
 const app = express();
 
-app.set("trust proxy", process.env.TRUST_PROXY || "loopback");
+// Express interprets strings as address ranges, even when the value is a hop count.
+const trustedProxy = process.env.TRUST_PROXY?.trim() || "loopback";
+app.set("trust proxy", /^\d+$/.test(trustedProxy) ? Number(trustedProxy) : trustedProxy);
 // Express generates the ETag from the final response body and automatically
 // returns 304 for a matching If-None-Match request. Strong tags ensure local
 // clients only reuse an identical representation.
@@ -60,7 +62,7 @@ const requestObservability = (req, res, next) => {
                 event: "http_request",
                 request_id: req.requestId,
                 method: req.method,
-                path: req.path,
+                route: req.route?.path,
                 status_code: res.statusCode,
                 duration_ms: durationMs,
             }));
@@ -77,8 +79,9 @@ app.use(helmet());
 
 // CORS configuration
 const allowedOrigins = [
-    "http://localhost:3000",
-    "https://front-j15qkf91g-abdou1001s-projects.vercel.app",
+    ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:3000", "http://localhost:5173"]),
+    "https://front-end-pi-plum.vercel.app",
+    ...(process.env.WEB_ORIGINS || "").split(",").map((url) => url.trim()).filter(Boolean),
 ];
 
 app.use(
@@ -94,6 +97,19 @@ app.use(
 app.use("/api", (req, res, next) => {
     if (req.method === "GET" || req.method === "HEAD") {
         res.setHeader("Cache-Control", "private, no-cache");
+    }
+    next();
+});
+
+// Native clients omit Origin. Block cross-site writes even for simple form posts.
+app.use("/api", (req, res, next) => {
+    const origin = req.get("Origin");
+    if (!["GET", "HEAD", "OPTIONS"].includes(req.method) &&
+        ((origin && !allowedOrigins.includes(origin)) || req.get("Sec-Fetch-Site") === "cross-site")) {
+        return next(new ApiError("مصدر الطلب غير مسموح", 403));
+    }
+    if (/^\/(auth|users|appointments|devices|notifications|dashboard)(?:\/|$)/i.test(req.path)) {
+        res.setHeader("Cache-Control", "private, no-store");
     }
     next();
 });
@@ -154,7 +170,7 @@ app.use("/api/dashboard", dashboardRouter);
 
 // 404 handler
 app.all("/{*any}", (req, res, next) => {
-    next(new ApiError(`لا يوجد رابط بهذا الشكل! ${req.originalUrl}`, 404));
+    next(new ApiError("الرابط المطلوب غير موجود", 404));
 });
 
 // error handler

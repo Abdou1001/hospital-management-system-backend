@@ -105,8 +105,15 @@ CREATE INDEX IF NOT EXISTS deletion_outbox_user_idx ON public.doctor_booking_not
 CREATE INDEX IF NOT EXISTS deletion_appointment_user_idx ON public.appointment(user_id, appointment_id);
 CREATE INDEX IF NOT EXISTS deletion_reads_device_idx ON public.notification_reads(device_id);
 
-REVOKE EXECUTE ON FUNCTION public.delete_patient_account(integer)
-    FROM PUBLIC, anon, authenticated, service_role;
+-- A fresh installation may have no legacy overload to revoke.
+DO $legacy$
+BEGIN
+    IF to_regprocedure('public.delete_patient_account(integer)') IS NOT NULL THEN
+        REVOKE EXECUTE ON FUNCTION public.delete_patient_account(integer)
+            FROM PUBLIC, anon, authenticated, service_role;
+    END IF;
+END;
+$legacy$;
 
 CREATE OR REPLACE FUNCTION public.delete_patient_account(
     p_user_id integer, p_expected_credentials text

@@ -32,7 +32,11 @@ export const globalError = (err, req, res, next) => {
     if (err.name === "TokenExpiredError")
         err = handleJwtExpired();
 
-    const statusCode = +err.statusCode || 500;
+    if (res.headersSent) return next(err);
+    if (err.name === "MulterError")
+        err = new ApiError("ملف غير صالح أو يتجاوز الحجم المسموح", 400);
+    const statusCode = Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600
+        ? err.statusCode : 500;
 
     if (statusCode === 401 && req.cookies?.token && !req.user &&
         (req.path === "/api/auth/me" || req.path.startsWith("/api/auth/account"))) {
@@ -43,7 +47,11 @@ export const globalError = (err, req, res, next) => {
     if (err.name === "ZodError")
         return res.status(400).json(handleZodError(err));
 
-    if (process.env.MODE_DEV === "development") {
+    if (err instanceof ApiError && err.code === "ACCOUNT_DELETION_UNAVAILABLE") {
+        return res.status(503).json({status: "error", code: err.code, message: err.message});
+    }
+
+    if (process.env.NODE_ENV !== "production" && process.env.MODE_DEV === "development") {
 
         return res.status(statusCode).json({
             status: err.status || "error",
@@ -55,7 +63,8 @@ export const globalError = (err, req, res, next) => {
 
     res.status(statusCode).json({
         status: err.status || "error",
-        message: err.message || "حدث خطأ في السيرفر",
+        message: err instanceof ApiError && statusCode < 500
+            ? err.message : statusCode < 500 ? "بيانات الطلب غير صالحة" : "تعذر إتمام الطلب، يرجى المحاولة لاحقًا",
     });
 
 };

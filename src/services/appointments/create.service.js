@@ -25,7 +25,7 @@ import {
  * @throws {ApiError} When booking is currently suspended or insertion fails.
  */
 const createAppointmentWithBookingLock = async (appointmentData) => {
-    const {data, error} = await supabase.rpc(
+    const {data, error, status} = await supabase.rpc(
         "create_appointment_with_booking_lock",
         {p_appointment: appointmentData},
     );
@@ -53,9 +53,12 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
         throw new ApiError("الطبيب المحدد لا يتوافق مع الدوام.", 400);
     }
 
+    const created = Array.isArray(data) ? data[0] : data;
+    if (status === 0 || status >= 500 || (!error && !created)) {
+        throw new ApiError("تعذر تأكيد نتيجة الحجز، تحقق من حجوزاتي قبل إعادة المحاولة", 503);
+    }
     if (error) throw new ApiError("حدث خطأ أثناء إنشاء الحجز", 400);
-
-    return Array.isArray(data) ? data[0] : data;
+    return created;
 };
 
 /**
@@ -82,6 +85,7 @@ export const createAppointmentForUser = async ({body, userId, file}) => {
         appointment_date,
     } = body;
     let payment_receipt = null;
+    let appointment;
 
     try {
         validateAppointmentBookingWindow(appointment_date);
@@ -103,7 +107,7 @@ export const createAppointmentForUser = async ({body, userId, file}) => {
             file,
         );
 
-        const appointment = await createAppointmentWithBookingLock({
+        appointment = await createAppointmentWithBookingLock({
             user_id: userId,
             schedule_id,
             // The database resolves and stores the doctor from the locked schedule.
@@ -117,28 +121,20 @@ export const createAppointmentForUser = async ({body, userId, file}) => {
             appointment_date,
         });
 
-        const appointmentYear = appointment_date
-            ? new Date(appointment_date).getFullYear()
-            : new Date().getFullYear();
-        const currentYear = new Date().getFullYear();
-
-        await deleteByPattern(
-            `${CACHE_KEYS.APPOINTMENTS_CHART}:${appointmentYear}:*`,
-        );
-
-        if (appointmentYear !== currentYear)
-            await deleteByPattern(
-                `${CACHE_KEYS.APPOINTMENTS_CHART}:${currentYear}:*`,
-            );
-
-        await deleteCache(CACHE_KEYS.DASHBOARD);
-
-        return appointment;
     } catch (error) {
-        await rollbackUploadedImage(
-            STORAGE_BUCKETS.PAYMENT_RECEIPTS,
-            payment_receipt,
-        );
+        // A timeout may occur after commit. Never delete evidence for an
+        // unconfirmed booking. Reconcile unreferenced receipts separately.
+        if (payment_receipt && error instanceof ApiError && error.statusCode < 500) {
+            await rollbackUploadedImage(STORAGE_BUCKETS.PAYMENT_RECEIPTS, payment_receipt);
+        }
         throw error;
     }
+
+    const currentYear = new Date().getFullYear();
+    const years = new Set([currentYear, new Date(appointment_date).getFullYear()]);
+    await Promise.allSettled([
+        ...Array.from(years, (year) => deleteByPattern(`${CACHE_KEYS.APPOINTMENTS_CHART}:${year}:*`)),
+        deleteCache(CACHE_KEYS.DASHBOARD),
+    ]);
+    return appointment;
 };

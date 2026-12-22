@@ -11,8 +11,8 @@ import {assertReceptionAppointmentAccess} from "./receptionAuthorization.service
 const invalidateAppointmentCacheSafely = async (appointmentDate) => {
     try {
         await invalidateAppointmentCache(appointmentDate);
-    } catch (error) {
-        console.error("هناك مشكلة في حذف كاش الحجوزات:", error);
+    } catch {
+        console.error("هناك مشكلة في حذف كاش الحجوزات:");
     }
 };
 
@@ -43,8 +43,8 @@ const notifyAppointmentStatusChange = async (appointment, status) => {
                 status,
             },
         });
-    } catch (error) {
-        console.error("هناك مشكلة في ارسال الاشعارات:", error);
+    } catch {
+        console.error("هناك مشكلة في ارسال الاشعارات:");
     }
 };
 
@@ -68,13 +68,7 @@ export const changeAppointmentStatus = async ({id, status, admin_notes, user}) =
 
         if (statusError) {
             console.error("فشل RPC تحديث حالة الحجز:", {
-                appointmentId: Number(id),
-                actorUserId: user.user_id,
-                status,
                 code: statusError.code,
-                message: statusError.message,
-                details: statusError.details,
-                hint: statusError.hint,
             });
         }
 

@@ -17,6 +17,6 @@ export const register = AsyncHandler(async (req, res) => {
     res.status(201).json({
         status: "success",
         message:
-            "تم إنشاء الحساب بنجاح، تم إرسال رمز التحقق إلى رقم الواتساب الخاص بك",
+            "تم إنشاء الحساب بنجاح، تم إرسال رمز التحقق برسالة نصية إلى رقم هاتفك",
     });
 });

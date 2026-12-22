@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {isValidYemenPhone} from "../utils/phone.js";
+import {isValidYemenPhone, normalizeYemenPhone} from "../utils/phone.js";
 
 export const deleteMyAccountSchema = z.strictObject({
     phone_number: z.string().max(24).refine(isValidYemenPhone, "رقم الهاتف اليمني غير صالح"),
@@ -96,11 +96,11 @@ export const registerSchema = z
         // Check phone
         const {data: phoneUser} = await supabase
             .from("user")
-            .select("user_id")
-            .eq("phone_number", data.phone_number)
+            .select("user_id,phone_verified")
+            .eq("phone_number", normalizeYemenPhone(data.phone_number))
             .maybeSingle();
 
-        if (phoneUser) {
+        if (phoneUser?.phone_verified) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
                 path: ["phone_number"],
@@ -113,10 +113,10 @@ export const registerSchema = z
             const {data: emailUser} = await supabase
                 .from("user")
                 .select("user_id")
-                .eq("email", data.email)
+                .eq("email", data.email.trim().toLowerCase())
                 .maybeSingle();
 
-            if (emailUser) {
+            if (emailUser && emailUser.user_id !== phoneUser?.user_id) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
                     path: ["email"],

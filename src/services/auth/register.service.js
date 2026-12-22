@@ -48,16 +48,21 @@ export const register = async ({
         // Generate a new verification OTP
         const {otp, hashedOTP, expires} = generateOTPData();
 
-        // Update the stored verification code
-        const {error: updateError} = await supabase
+        // Keep the latest registration details tied to the new verification
+        // challenge. Do not edit an account verified by a concurrent request.
+        const {data: updated, error: updateError} = await supabase
             .from("user")
             .update({
+                full_name, email: email?.trim().toLowerCase() || null, gender, date_of_birth,
+                password: await bcrypt.hash(password, 12),
                 phone_otp: hashedOTP,
                 phone_otp_expires: expires,
             })
-            .eq("user_id", existingUser.user_id);
+            .eq("user_id", existingUser.user_id)
+            .eq("role", "user").eq("is_active", "active").eq("phone_verified", false)
+            .select("user_id").maybeSingle();
 
-        if (updateError) {
+        if (!updated || updateError) {
             throw new ApiError("حدث خطأ أثناء إنشاء رمز التحقق", 500);
         }
 
@@ -80,7 +85,7 @@ export const register = async ({
         .insert([
             {
                 full_name,
-                email: email || null,
+                email: email?.trim().toLowerCase() || null,
                 password: hashedPassword,
                 date_of_birth,
                 gender,
@@ -103,7 +108,7 @@ export const register = async ({
         throw new ApiError("حدث خطأ أثناء إنشاء الحساب، حاول مرة أخرى", 400);
     }
 
-    // 8. Send verification OTP through WhatsApp
+    // 8. Send verification OTP through SMS
     await sendOTP(phone, otp, user.user_id);
 
     return true;

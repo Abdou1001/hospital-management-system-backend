@@ -16,6 +16,6 @@ export const resendOTP = AsyncHandler(async (req, res) => {
     await resendOTPService(req.body);
     res.status(200).json({
         status: "success",
-        message: "تم إعادة إرسال رمز التحقق إلى رقم الواتساب",
+        message: "تم إعادة إرسال رمز التحقق برسالة نصية إلى رقم هاتفك",
     });
 });

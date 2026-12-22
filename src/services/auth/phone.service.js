@@ -10,7 +10,7 @@ import {sendOTP} from "../whatsapp.service.js";
  * Request a phone number change.
  *
  * Validates the new number, stores the pending change,
- * and sends an OTP through WhatsApp.
+ * and sends an OTP through SMS.
  *
  * @param {object} data - User ID and new phone number.
  * @returns {Promise<void>}
@@ -51,7 +51,7 @@ export const changePhoneNumber = async ({userId, phone_number}) => {
     try {
         await sendOTP(phone, otp, userId);
     } catch {
-        throw new ApiError("فشل إرسال رمز التحقق عبر واتساب", 500);
+        throw new ApiError("فشل إرسال رمز التحقق برسالة نصية", 500);
     }
 
 };
@@ -141,6 +141,6 @@ export const resendChangePhoneOTP = async ({userId}) => {
     try {
         await sendOTP(user.new_phone_number, otp, userId);
     } catch {
-        throw new ApiError("فشل إرسال رمز التحقق عبر واتساب", 500);
+        throw new ApiError("فشل إرسال رمز التحقق برسالة نصية", 500);
     }
 };

@@ -48,6 +48,15 @@ export const deletePatientAccount = async (session, {phone_number, current_passw
     if (error?.message?.includes("ACCOUNT_DELETE_FORBIDDEN")) throw new ApiError(forbidden, 403);
     if (error?.message?.includes("ACCOUNT_INVALID_DATA")) throw new ApiError(invalidCredentials, 400);
     if (error?.message?.includes("ACCOUNT_NOT_FOUND")) throw new ApiError("يرجى تسجيل الدخول مجددًا", 401);
+    // These failures reject the transaction. Distinguish them from a lost reply.
+    if (["PGRST202", "PGRST203", "42883", "42501", "42P01", "42703"].includes(error?.code)) {
+        console.error(JSON.stringify({event: "account_deletion_unavailable", code: error.code}));
+        const unavailable = new ApiError("خدمة حذف الحساب غير متاحة حاليًا", 503);
+        unavailable.code = "ACCOUNT_DELETION_UNAVAILABLE";
+        throw unavailable;
+    }
+    if (error?.code === "23503" || error?.code === "23502")
+        throw new ApiError("تعذر فصل البيانات المرتبطة بالحساب. يرجى التواصل مع دعم المستشفى.", 409);
     if (error || Array.isArray(data) || data?.success !== true)
         throw new ApiError("تعذر تأكيد حذف الحساب، يرجى التحقق من حالة الحساب", 503);
 

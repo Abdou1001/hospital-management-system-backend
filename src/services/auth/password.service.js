@@ -1,3 +1,4 @@
+import {randomBytes} from "node:crypto";
 import bcrypt from "bcrypt";
 
 import {supabase} from "../../config/supabase.js";
@@ -12,7 +13,7 @@ import {sendOTP} from "../whatsapp.service.js";
  * Request a password reset.
  *
  * Finds a verified user, generates a reset OTP,
- * saves its hash, and sends the code via WhatsApp.
+ * saves its hash, and sends the code via SMS.
  *
  * @param {object} data - Registered phone number.
  * @returns {Promise<void>}
@@ -54,11 +55,11 @@ export const forgetPassword = async ({phone_number}) => {
         throw new ApiError("حدث خطأ أثناء إنشاء رمز التحقق", 500);
     }
 
-    // 6. Send reset OTP through WhatsApp
+    // 6. Send reset OTP through SMS
     try {
         await sendOTP(phone, otp, user.user_id, "password_reset_code");
     } catch {
-        // Clear reset data if WhatsApp delivery fails
+        // Clear reset data if SMS delivery fails
         await supabase
             .from("user")
             .update({
@@ -66,10 +67,11 @@ export const forgetPassword = async ({phone_number}) => {
                 password_reset_expires: null,
                 password_reset_verified: false,
             })
-            .eq("user_id", user.user_id);
+            .eq("user_id", user.user_id)
+            .eq("password_reset_code", hashedOTP);
 
         throw new ApiError(
-            "فشل إرسال رمز التحقق عبر واتساب، حاول مرة أخرى",
+            "فشل إرسال رمز التحقق برسالة نصية، حاول مرة أخرى",
             500,
         );
     }
@@ -83,7 +85,7 @@ export const forgetPassword = async ({phone_number}) => {
  * and expiration date.
  *
  * @param {object} data - Phone number and reset code.
- * @returns {Promise<void>}
+ * @returns {Promise<string>} Single-use proof for the requesting client.
  */
 export const verifyPasswordResetCode = async ({phone_number, resetCode}) => {
     // 1. Normalize phone number
@@ -108,17 +110,19 @@ export const verifyPasswordResetCode = async ({phone_number, resetCode}) => {
         );
     }
 
-    // 4. Mark the reset request as verified
-    const {error: updateError} = await supabase
-        .from("user")
-        .update({
-            password_reset_verified: true,
-        })
-        .eq("user_id", user.user_id);
+    // Exchange the OTP for an opaque, client-bound proof. A newer OTP or a
+    // concurrent verification must not be overwritten by this request.
+    const proof = randomBytes(32).toString("hex");
+    const {data: verified, error: updateError} = await supabase.from("user")
+        .update({password_reset_verified: true, password_reset_code: hashOTP(proof)})
+        .eq("user_id", user.user_id)
+        .eq("password_reset_code", hashedPasswordResetCode)
+        .gt("password_reset_expires", new Date().toISOString())
+        .select("user_id").maybeSingle();
 
-    if (updateError) {
-        throw new ApiError("حدث خطأ، حاول مرة أخرى", 400);
-    }
+    if (updateError) throw new ApiError("تعذر التحقق من الرمز", 503);
+    if (!verified) throw new ApiError("رمز التحقق غير صالح أو انتهت صلاحيته", 400);
+    return proof;
 };
 
 /**
@@ -130,22 +134,24 @@ export const verifyPasswordResetCode = async ({phone_number, resetCode}) => {
  * @param {object} data - Phone number and new password.
  * @returns {Promise<void>}
  */
-export const resetPassword = async ({phone_number, newPassword}) => {
+export const resetPassword = async ({phone_number, newPassword}, proof) => {
+    const invalid = "انتهت صلاحية طلب الاستعادة، أعد التحقق من رقم الهاتف";
+    if (typeof proof !== "string" || !/^[a-f0-9]{64}$/.test(proof)) throw new ApiError(invalid, 400);
     // 1. Normalize phone number
     const phone = normalizeYemenPhone(phone_number);
 
-    // 2. Resolve the server-side user identity before consuming reset state.
-    const {data: user, error} = await supabase
-        .from("user")
+    // Require the same client before deriving the new password hash.
+    const {data: user, error} = await supabase.from("user")
         .select("user_id")
         .eq("phone_number", phone)
-        .single();
+        .eq("password_reset_code", hashOTP(proof))
+        .eq("password_reset_verified", true)
+        .gt("password_reset_expires", new Date().toISOString())
+        .maybeSingle();
 
-    if (!user || error) {
-        throw new ApiError("المستخدم غير موجود، حاول مرة أخرى", 404);
-    }
+    if (error) throw new ApiError("تعذر التحقق من طلب الاستعادة", 503);
+    if (!user) throw new ApiError(invalid, 400);
 
-    // 3. Hash the new password before the atomic RPC consumes reset state.
     const hashedPassword = await bcrypt.hash(newPassword, 12);
 
     // 4. Atomically validate expiry and consume the one-time reset state.

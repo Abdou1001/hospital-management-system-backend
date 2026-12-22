@@ -322,7 +322,13 @@ export const changeMyPassword = async (userId, {current_password, new_password})
     const hashedPassword = await bcrypt.hash(new_password, 12);
     const {error: updateError} = await supabase
         .from("user")
-        .update({password: hashedPassword, password_changed_at: new Date()})
+        .update({
+            password: hashedPassword,
+            password_changed_at: new Date(),
+            password_reset_code: null,
+            password_reset_expires: null,
+            password_reset_verified: false,
+        })
         .eq("user_id", userId);
 
     if (updateError) {

@@ -1,5 +1,21 @@
 -- Read-only metadata checks for the operator, before and after the upgrade.
 -- No patient rows or secrets are required.
+-- This first result checks the exact contract used by both deletion endpoints.
+WITH target AS (
+    SELECT to_regprocedure('public.delete_patient_account(integer,text)') AS rpc
+)
+SELECT CASE
+    WHEN p.oid IS NULL THEN 'MISSING_TWO_ARGUMENT_RPC'
+    WHEN p.proargnames[1] IS DISTINCT FROM 'p_user_id'
+      OR p.proargnames[2] IS DISTINCT FROM 'p_expected_credentials'
+      OR p.prorettype <> 'jsonb'::regtype OR p.proretset THEN 'CHECK_RPC_CONTRACT'
+    WHEN NOT has_function_privilege('service_role', p.oid, 'EXECUTE') THEN 'SERVICE_ROLE_CANNOT_EXECUTE'
+    WHEN has_function_privilege('anon', p.oid, 'EXECUTE')
+      OR has_function_privilege('authenticated', p.oid, 'EXECUTE') THEN 'UNSAFE_CLIENT_GRANT'
+    ELSE 'SIGNATURE_AND_GRANTS_OK'
+END AS deletion_rpc_check
+FROM target LEFT JOIN pg_proc p ON p.oid = target.rpc;
+
 SELECT p.oid::regprocedure AS signature,
        pg_get_functiondef(p.oid) AS definition,
        has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_exec,

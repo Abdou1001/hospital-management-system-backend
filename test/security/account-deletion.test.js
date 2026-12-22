@@ -127,6 +127,40 @@ test("protected deletion, CSRF, public reauthentication, cookie clearing and JWT
     assert.equal(supabase.rpc.mock.calls.length, 2);
 });
 
+test("a missing deletion RPC is reported without retrying the legacy overload or clearing the session", async (t) => {
+    const rows = {user: [account]};
+    mockDb(t, rows, () => ({error: {code: "PGRST202", message: "internal database metadata"}}));
+    const logs = t.mock.method(console, "error", () => {});
+    const app = express();
+    // Use a distinct synthetic client. The previous test exhausts its IP quota.
+    app.set("trust proxy", "loopback");
+    app.use(express.json(), cookieParser(), routes, globalError);
+    const server = app.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    t.after(() => server.close());
+    const cookie = "token=" + jwt.sign({user_id: account.user_id}, process.env.SECRET_KEY_JWT);
+    const response = await fetch("http://127.0.0.1:" + server.address().port + "/account", {
+        method: "DELETE", headers: {cookie, "Content-Type": "application/json", "X-Confirm-Deletion": "1",
+            "X-Forwarded-For": "192.0.2.10"},
+        body: JSON.stringify(credentials),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get("set-cookie"), null);
+    const body = await response.json();
+    assert.equal(body.code, "ACCOUNT_DELETION_UNAVAILABLE");
+    assert.doesNotMatch(JSON.stringify(body), /metadata|PGRST202/);
+    assert.deepEqual(JSON.parse(logs.mock.calls[0].arguments[0]), {
+        event: "account_deletion_unavailable", code: "PGRST202",
+    });
+    assert.equal(supabase.rpc.mock.calls.length, 1);
+    assert.equal(rows.user.length, 1);
+});
+
+test("a constraint rejecting detachment is a definite failure", async (t) => {
+    mockDb(t, {}, () => ({error: {code: "23503"}}));
+    await assert.rejects(deletePatientAccount(account, credentials), {statusCode: 409});
+});
+
 test("RPC rejection or malformed response never reports success", async (t) => {
     let reply;
     mockDb(t, {}, () => reply);

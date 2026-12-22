@@ -89,11 +89,16 @@ const getAllActiveDevices = async () => {
 export const sendPushNotification = async ({
     tokens,
     canSend,
+    privateDelivery = false,
     title,
     message,
     data = {},
 }) => {
-    if (!tokens?.length) {
+    // Local fallback IDs support in-app read state but are not Expo addresses.
+    tokens = [...new Set((tokens || []).filter((token) =>
+        /^(?:ExponentPushToken|ExpoPushToken)\[(?!dev-)[^\s\]]+\]$/.test(token),
+    ))];
+    if (!tokens.length) {
         return [];
     }
 
@@ -109,10 +114,11 @@ export const sendPushNotification = async ({
 
         const messages = batch.map((token) => ({
             to: token,
-            title,
-            body: message,
-            data,
+            title: privateDelivery ? "مستشفى حضرموت الحديث" : title,
+            body: privateDelivery ? "لديك تحديث جديد. افتح التطبيق للاطلاع عليه." : message,
+            data: privateDelivery ? {} : data,
             sound: "default",
+            channelId: "default",
         }));
 
         const response = await fetch(EXPO_PUSH_URL, {
@@ -130,11 +136,18 @@ export const sendPushNotification = async ({
 
         const result = await response.json();
 
-        if (!response.ok) {
-            throw new Error(
-                `Expo Push Error: ${JSON.stringify(result)}`
-            );
+        if (!response.ok || !Array.isArray(result.data) || result.data.length !== batch.length)
+            throw new Error("Expo push request failed");
+
+        const invalid = batch.filter((_, index) =>
+            result.data[index]?.details?.error === "DeviceNotRegistered");
+        if (invalid.length) {
+            const {error} = await supabase.from("user_devices")
+                .update({is_active: false}).in("expo_push_token", invalid);
+            if (error) console.error("Could not deactivate expired device registrations");
         }
+        if (result.data.every((ticket) => ticket.status === "error") && invalid.length === 0)
+            throw new Error("Expo rejected push tickets");
 
         results.push(result);
     }
@@ -176,6 +189,7 @@ export const sendPushNotificationToUser = async ({
     const pushResult = await sendPushNotification({
         tokens,
         canSend,
+        privateDelivery: true,
         title,
         message,
         data,
@@ -239,6 +253,7 @@ export const sendNotificationToUser = async ({
         pushResult = await sendPushNotification({
             tokens,
             canSend: () => recipientExists(userId),
+            privateDelivery: true,
             title,
             message,
             data: {
@@ -462,6 +477,7 @@ export const sendPendingAppointmentsNotification = async ({
 
         const pushResult = await sendPushNotification({
             tokens,
+            privateDelivery: true,
             title,
             message,
             data: {

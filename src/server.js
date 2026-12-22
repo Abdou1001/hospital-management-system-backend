@@ -19,6 +19,9 @@ const server = app.listen(PORT, () => {
     ];
 });
 
+server.headersTimeout = 15000;
+server.requestTimeout = 60000;
+
 /**
  * Stops request acceptance, scheduled jobs, and Redis before process exit.
  *
@@ -33,6 +36,7 @@ const shutdown = async (signal, exitCode = 0) => {
 
     scheduledTasks.forEach((task) => task?.stop?.());
 
+    setTimeout(() => process.exit(1), 30000).unref();
     server.close(async () => {
         try {
             await closeRedis();
@@ -46,6 +50,6 @@ process.on("SIGTERM", () => shutdown("SIGTERM"));
 process.on("SIGINT", () => shutdown("SIGINT"));
 
 process.on("unhandledRejection", (err) => {
-    console.error(`unhandledRejection => ${err.name} || ${err.message}`);
+    console.error(`unhandledRejection => ${err.name}`);
     shutdown("unhandledRejection", 1);
 });

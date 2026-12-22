@@ -1,3 +1,4 @@
+import ApiError from "../utils/ApiError.js";
 import multer from "multer";
 
 // These types allow to upload
@@ -12,7 +13,7 @@ const fileFilter = (req, file, cb) => {
         return cb(null, true);
     }
 
-    return cb(new Error("يسمح فقط برفع صور بصيغة JPG أو PNG أو WEBP"), false);
+    return cb(new ApiError("يسمح فقط برفع صور بصيغة JPG أو PNG أو WEBP", 400), false);
 };
 
 // Configure the multer
@@ -22,6 +23,9 @@ const upload = multer({
     fileFilter,
     // Max file size (5MB)
     limits: {
+        fields: 40,
+        fieldSize: 100 * 1024,
+        files: 5,
         fileSize: 5 * 1024 * 1024,
     },
 });

@@ -59,6 +59,9 @@ export const verifyPhoneOTP = async ({phone_number, otp}) => {
             phone_otp_expires: null,
         })
         .eq("user_id", user.user_id)
+        .eq("phone_otp", hashedOTP)
+        .eq("phone_verified", false)
+        .gt("phone_otp_expires", new Date().toISOString())
         .select("*")
         .single();
 
@@ -76,7 +79,7 @@ export const verifyPhoneOTP = async ({phone_number, otp}) => {
  * Resend a phone verification OTP.
  *
  * Generates a new code for an unverified account,
- * stores its hash, and sends it via WhatsApp.
+ * stores its hash, and sends it via SMS.
  *
  * @param {object} data - Phone number.
  * @returns {Promise<void>}
@@ -117,12 +120,12 @@ export const resendOTP = async ({phone_number}) => {
         throw new ApiError("حدث خطأ أثناء إنشاء رمز التحقق", 500);
     }
 
-    // 6. Send OTP via WhatsApp
+    // 6. Send OTP via SMS
     try {
         await sendOTP(phone, otp, user.user_id);
     } catch {
         throw new ApiError(
-            "فشل إرسال رمز التحقق عبر واتساب، حاول مرة أخرى",
+            "فشل إرسال رمز التحقق برسالة نصية، حاول مرة أخرى",
             500,
         );
     }

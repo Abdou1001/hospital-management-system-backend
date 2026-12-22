@@ -1,3 +1,4 @@
+import {STORAGE_BUCKETS} from "../config/storage.js";
 import {supabase} from "../config/supabase.js";
 
 // Upload image to Supabase Storage
@@ -7,7 +8,7 @@ export const uploadImage = async (bucket, fileName, buffer) => {
         .from(bucket)
         .upload(fileName, buffer, {
             contentType: "image/webp",
-            cacheControl: "31536000",
+            cacheControl: bucket === STORAGE_BUCKETS.PAYMENT_RECEIPTS ? "0" : "31536000",
             upsert: false,
         });
 

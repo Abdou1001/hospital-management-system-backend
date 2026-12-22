@@ -178,7 +178,7 @@ const createDoctorWithAccount = async ({
     });
 
     if (error)
-        throw new ApiError(error.message || "حدث خطأ أثناء إضافة الطبيب", 400);
+        throw new ApiError("حدث خطأ أثناء إضافة الطبيب", 400);
 
     return data;
 };
@@ -216,7 +216,7 @@ const updateDoctorWithAccount = async ({
     });
 
     if (error)
-        throw new ApiError(error.message || "حدث خطأ أثناء تعديل الطبيب", 400);
+        throw new ApiError("حدث خطأ أثناء تعديل الطبيب", 400);
 
     return data;
 };

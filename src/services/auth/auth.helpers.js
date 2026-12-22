@@ -48,8 +48,11 @@ export const createSendToken = (user, statusCode, res) => {
         role: user.role,
     });
 
-    // 2. Remove password from the response
-    delete user.password;
+    // Only expose profile fields, even when authentication reads the entire row.
+    const {
+        user_id, full_name, phone_number, email, role, is_active, phone_verified,
+        date_of_birth, gender, created_at, can_access_all_appointments,
+    } = user;
 
     // 3. Set authentication cookie
     res.cookie("token", token, getAuthenticationCookieOptions());
@@ -58,6 +61,9 @@ export const createSendToken = (user, statusCode, res) => {
     res.status(statusCode).json({
         status: "success",
         message: "تم تسجيل الدخول بنجاح",
-        user,
+        user: {
+            user_id, full_name, phone_number, email, role, is_active, phone_verified,
+            date_of_birth, gender, created_at, can_access_all_appointments,
+        },
     });
 };

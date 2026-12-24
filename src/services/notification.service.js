@@ -114,8 +114,10 @@ export const sendPushNotification = async ({
 
         const messages = batch.map((token) => ({
             to: token,
-            title: privateDelivery ? "مستشفى حضرموت الحديث" : title,
-            body: privateDelivery ? "لديك تحديث جديد. افتح التطبيق للاطلاع عليه." : message,
+            title: privateDelivery ? "تم الغاء الجحز" : title,
+            body: privateDelivery
+                ? "تم الغاء الجحز بسبب اعتذار الطبيب عن الحضور حافظ على السند و احجز موعد اخر."
+                : message,
             data: privateDelivery ? {} : data,
             sound: "default",
             channelId: "default",

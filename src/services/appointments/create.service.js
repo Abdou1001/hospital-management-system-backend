@@ -38,10 +38,10 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
         // retry once when it is still active before expiring the session.
         const {data: account, error: accountError} = await supabase
             .from("user")
-            .select("user_id,is_active,phone_verified,role")
+            .select("user_id,is_active")
             .eq("user_id", appointmentData.user_id)
             .maybeSingle();
-        if (!accountError && account?.is_active === "active" && account.phone_verified ) {
+        if (!accountError && account?.is_active === "active") {
             result = await runDatabaseWrite(execute);
             ({data, error, status} = result);
         }

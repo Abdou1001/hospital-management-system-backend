@@ -84,9 +84,26 @@ const allowedOrigins = [
     ...(process.env.WEB_ORIGINS || "").split(",").map((url) => url.trim()).filter(Boolean),
 ];
 
+// Vercel creates a different hostname for each preview deployment. Keep the
+// allow-list narrow to this project's production domain and preview aliases.
+const isAllowedOrigin = (origin) => {
+    if (!origin) return true;
+    if (allowedOrigins.includes(origin)) return true;
+
+    try {
+        const {protocol, hostname} = new URL(origin);
+        return protocol === "https:" && /^front(?:-[a-z0-9-]+)?-abdou1001s-projects\.vercel\.app$/i.test(hostname);
+    } catch {
+        return false;
+    }
+};
+
 app.use(
     cors({
-        origin: allowedOrigins,
+        origin: (origin, callback) => {
+            if (isAllowedOrigin(origin)) return callback(null, true);
+            return callback(new ApiError("مصدر الطلب غير مسموح", 403));
+        },
         credentials: true,
         exposedHeaders: ["ETag"],
     }),
@@ -105,7 +122,7 @@ app.use("/api", (req, res, next) => {
 app.use("/api", (req, res, next) => {
     const origin = req.get("Origin");
     if (!["GET", "HEAD", "OPTIONS"].includes(req.method) &&
-        ((origin && !allowedOrigins.includes(origin)) || req.get("Sec-Fetch-Site") === "cross-site")) {
+        (!isAllowedOrigin(origin) || (!origin && req.get("Sec-Fetch-Site") === "cross-site"))) {
         return next(new ApiError("مصدر الطلب غير مسموح", 403));
     }
     if (/^\/(auth|users|appointments|devices|notifications|dashboard)(?:\/|$)/i.test(req.path)) {

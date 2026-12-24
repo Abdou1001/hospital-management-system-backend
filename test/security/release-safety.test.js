@@ -118,6 +118,7 @@ test("storage and booking contracts preserve receipts when commit outcome is unk
     t.mock.method(supabase, "from", (table) => ({
         select() { return this; }, eq() { return this; }, in() { return {count}; },
         single() { return {data: table === "doctor_schedule" ? schedule : null}; },
+        maybeSingle() { return {data: null}; },
     }));
     const removed = [];
     const storage = supabase.storage;

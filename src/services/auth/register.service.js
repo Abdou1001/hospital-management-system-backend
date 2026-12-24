@@ -2,6 +2,7 @@ import bcrypt from "bcrypt";
 
 import {supabase} from "../../config/supabase.js";
 
+import {runDatabaseWrite} from "../../utils/databaseWrite.js";
 import ApiError from "../../utils/ApiError.js";
 import {normalizeYemenPhone} from "../../utils/phone.js";
 import {generateOTPData} from "../../utils/otp.js";
@@ -25,91 +26,68 @@ export const register = async ({
     gender,
     phone_number,
 }) => {
-    // 1. Normalize phone number
     const phone = normalizeYemenPhone(phone_number);
-
-    // 2. Check whether the phone number exists
-    const {data: existingUser} = await supabase
+    const {data: existingUser, error: lookupError} = await supabase
         .from("user")
-        .select("*")
+        .select("user_id,phone_verified")
         .eq("phone_number", phone)
         .maybeSingle();
 
-    // 3. Handle an existing account
-    if (existingUser) {
-        // Prevent registration of an already verified user
-        if (existingUser.phone_verified) {
-            throw new ApiError(
-                "رقم الهاتف مسجل بالفعل، يمكنك تسجيل الدخول",
-                409,
-            );
-        }
-
-        // Generate a new verification OTP
-        const {otp, hashedOTP, expires} = generateOTPData();
-
-        // Keep the latest registration details tied to the new verification
-        // challenge. Do not edit an account verified by a concurrent request.
-        const {data: updated, error: updateError} = await supabase
-            .from("user")
-            .update({
-                full_name, email: email?.trim().toLowerCase() || null, gender, date_of_birth,
-                password: await bcrypt.hash(password, 12),
-                phone_otp: hashedOTP,
-                phone_otp_expires: expires,
-            })
-            .eq("user_id", existingUser.user_id)
-            .eq("role", "user").eq("is_active", "active").eq("phone_verified", false)
-            .select("user_id").maybeSingle();
-
-        if (!updated || updateError) {
-            throw new ApiError("حدث خطأ أثناء إنشاء رمز التحقق", 500);
-        }
-
-        // Send another OTP to the registered phone
-        await sendOTP(phone, otp, existingUser.user_id);
-
-        // Existing account, no new user created
-        return false;
+    if (lookupError) throw new ApiError("تعذر التحقق من الحساب", 503);
+    if (existingUser?.phone_verified) {
+        throw new ApiError("رقم الهاتف مسجل بالفعل، يمكنك تسجيل الدخول", 409);
     }
 
-    // 4. Hash password before storing it
-    const hashedPassword = await bcrypt.hash(password, 12);
-
-    // 5. Generate phone verification OTP
     const {otp, hashedOTP, expires} = generateOTPData();
+    const details = {
+        full_name,
+        email: email?.trim().toLowerCase() || null,
+        gender,
+        date_of_birth,
+        password: await bcrypt.hash(password, 12),
+        phone_otp: hashedOTP,
+        phone_otp_expires: expires,
+    };
 
-    // 6. Create an unverified user account
-    const {data: user, error} = await supabase
-        .from("user")
-        .insert([
-            {
-                full_name,
-                email: email?.trim().toLowerCase() || null,
-                password: hashedPassword,
-                date_of_birth,
-                gender,
-                phone_number: phone,
-                phone_verified: false,
-                phone_otp: hashedOTP,
-                phone_otp_expires: expires,
-                role: "user",
-                is_active: "active",
-                created_at: new Date(),
-            },
-        ])
-        .select("*")
-        .single();
+    const {data, error, status} = await runDatabaseWrite(() => {
+        const users = supabase.from("user");
+        if (existingUser) {
+            // Do not edit an account verified by a concurrent request.
+            return users.update(details)
+                .eq("user_id", existingUser.user_id)
+                .eq("role", "user").eq("is_active", "active").eq("phone_verified", false)
+                .select("user_id").maybeSingle();
+        }
+        return users.insert([{
+            ...details,
+            phone_number: phone,
+            phone_verified: false,
+            role: "user",
+            is_active: "active",
+            created_at: new Date(),
+        }]).select("user_id").single();
+    });
 
-    // 7. Handle account creation errors
-    if (error) {
-        // Database errors can include unique phone and email values.
-
+    let userId = data?.user_id;
+    if (status === 0 || status >= 500 || (!error && !userId)) {
+        // A dropped response can follow a commit. Match this exact registration
+        // attempt without putting password or OTP hashes in a request URL.
+        const {data: saved, error: readError} = await supabase
+            .from("user")
+            .select("user_id,password,phone_otp")
+            .eq("phone_number", phone)
+            .eq("role", "user").eq("is_active", "active").eq("phone_verified", false)
+            .maybeSingle();
+        if (readError || !saved?.user_id || saved.password !== details.password ||
+            saved.phone_otp !== hashedOTP || (existingUser && saved.user_id !== existingUser.user_id)) {
+            throw new ApiError("تعذر تأكيد تسجيل الحساب", 503);
+        }
+        userId = saved.user_id;
+    } else if (error) {
+        if (existingUser) throw new ApiError("حدث خطأ أثناء إنشاء رمز التحقق", 500);
         throw new ApiError("حدث خطأ أثناء إنشاء الحساب، حاول مرة أخرى", 400);
     }
 
-    // 8. Send verification OTP through SMS
-    await sendOTP(phone, otp, user.user_id);
-
-    return true;
+    await sendOTP(phone, otp, userId);
+    return !existingUser;
 };

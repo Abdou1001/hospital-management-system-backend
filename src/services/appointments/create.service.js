@@ -41,7 +41,7 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
             .select("user_id,is_active,phone_verified,role")
             .eq("user_id", appointmentData.user_id)
             .maybeSingle();
-        if (!accountError && account?.is_active === "active" && account.phone_verified && account.role === "user") {
+        if (!accountError && account?.is_active === "active" && account.phone_verified ) {
             result = await runDatabaseWrite(execute);
             ({data, error, status} = result);
         }

@@ -191,7 +191,9 @@ export const sendPushNotificationToUser = async ({
     const pushResult = await sendPushNotification({
         tokens,
         canSend,
-        privateDelivery: true,
+        // The caller supplies the doctor-cancellation message explicitly.
+        // Do not replace it with the generic private-delivery text.
+        privateDelivery: false,
         title,
         message,
         data,
@@ -255,7 +257,8 @@ export const sendNotificationToUser = async ({
         pushResult = await sendPushNotification({
             tokens,
             canSend: () => recipientExists(userId),
-            privateDelivery: true,
+            // Appointment status notifications must keep their own title/body.
+            privateDelivery: false,
             title,
             message,
             data: {
@@ -479,7 +482,9 @@ export const sendPendingAppointmentsNotification = async ({
 
         const pushResult = await sendPushNotification({
             tokens,
-            privateDelivery: true,
+            // This is the reception pending-appointments notification, not a
+            // doctor cancellation notification.
+            privateDelivery: false,
             title,
             message,
             data: {

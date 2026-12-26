@@ -1,7 +1,6 @@
 import {supabase} from "../../config/supabase.js";
 import ApiError from "../../utils/ApiError.js";
 import bcrypt from "bcrypt";
-import {createHash} from "node:crypto";
 import {normalizeYemenPhone} from "../../utils/phone.js";
 import {CACHE_KEYS} from "../../config/cache.js";
 import {deleteCache, deleteByPattern} from "../cache.service.js";
@@ -24,40 +23,41 @@ export const canDeleteAccount = async (user) => {
 // The public form grants no session. An existing session always fixes the target.
 export const deletePatientAccount = async (session, {phone_number, current_password}) => {
     const phone = normalizeYemenPhone(phone_number);
-    let user = session;
-    if (!user) {
-        const {data, error} = await supabase.from("user")
-            .select("user_id,phone_number,password,role,is_active,phone_verified")
-            .eq("phone_number", phone).maybeSingle();
-        if (error) throw new ApiError("تعذر التحقق من الحساب", 503);
-        user = data;
-    }
+
+    // A logged-in request is always bound to the authenticated user ID. The
+    // submitted phone number is only used to re-check that it matches; it can
+    // never select a different account. The public form resolves the account
+    // by the submitted phone number after the same strict credential check.
+    let query = supabase.from("user")
+        .select("user_id,phone_number,password,role,is_active,phone_verified");
+    query = session?.user_id
+        ? query.eq("user_id", session.user_id)
+        : query.eq("phone_number", phone);
+
+    const {data: user, error: queryError} = await query.maybeSingle();
+    if (queryError) throw new ApiError("تعذر التحقق من الحساب", 503);
 
     const matches = await bcrypt.compare(current_password, user?.password || dummyHash);
     if (!user || !matches || normalizeYemenPhone(user.phone_number) !== phone)
         throw new ApiError(invalidCredentials, 400);
     if (!(await canDeleteAccount(user))) throw new ApiError(forbidden, 403);
 
-    // The RPC recomputes this fingerprint after locking the row. Never fall back
-    // to the one-argument function if the manual upgrade has not been installed.
-    const fingerprint = createHash("sha256").update(user.password + ":" + user.phone_number).digest("hex");
-    const {data, error} = await supabase.rpc("delete_patient_account", {
+    const {data, error: rpcError} = await supabase.rpc("delete_patient_account", {
         p_user_id: user.user_id,
-        p_expected_credentials: fingerprint,
     });
-    if (error?.message?.includes("ACCOUNT_DELETE_FORBIDDEN")) throw new ApiError(forbidden, 403);
-    if (error?.message?.includes("ACCOUNT_INVALID_DATA")) throw new ApiError(invalidCredentials, 400);
-    if (error?.message?.includes("ACCOUNT_NOT_FOUND")) throw new ApiError("يرجى تسجيل الدخول مجددًا", 401);
+    if (rpcError?.message?.includes("ACCOUNT_DELETE_FORBIDDEN")) throw new ApiError(forbidden, 403);
+    if (rpcError?.message?.includes("ACCOUNT_INVALID_DATA")) throw new ApiError(invalidCredentials, 400);
+    if (rpcError?.message?.includes("ACCOUNT_NOT_FOUND")) throw new ApiError("يرجى تسجيل الدخول مجددًا", 401);
     // These failures reject the transaction. Distinguish them from a lost reply.
-    if (["PGRST202", "PGRST203", "42883", "42501", "42P01", "42703"].includes(error?.code)) {
-        console.error(JSON.stringify({event: "account_deletion_unavailable", code: error.code}));
+    if (["PGRST202", "PGRST203", "42883", "42501", "42P01", "42703"].includes(rpcError?.code)) {
+        console.error(JSON.stringify({event: "account_deletion_unavailable", code: rpcError.code}));
         const unavailable = new ApiError("خدمة حذف الحساب غير متاحة حاليًا", 503);
         unavailable.code = "ACCOUNT_DELETION_UNAVAILABLE";
         throw unavailable;
     }
-    if (error?.code === "23503" || error?.code === "23502")
+    if (rpcError?.code === "23503" || rpcError?.code === "23502")
         throw new ApiError("تعذر فصل البيانات المرتبطة بالحساب. يرجى التواصل مع دعم المستشفى.", 409);
-    if (error || Array.isArray(data) || data?.success !== true)
+    if (rpcError || Array.isArray(data) || data?.success !== true)
         throw new ApiError("تعذر تأكيد حذف الحساب، يرجى التحقق من حالة الحساب", 503);
 
     await Promise.allSettled([

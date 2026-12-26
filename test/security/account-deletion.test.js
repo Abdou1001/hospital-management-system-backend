@@ -71,13 +71,13 @@ function mockDb(t, rows = {}, rpc = () => assert.fail("Unexpected RPC")) {
 
 for (const role of ["doctor", "reception", "admin"]) {
     test("blocks staff role " + role, async (t) => {
-        mockDb(t);
+        mockDb(t, {user: [{...account, role}]});
         await assert.rejects(deletePatientAccount({...account, role}, credentials), {statusCode: 403});
     });
 }
 for (const table of ["doctor", "reception_doctors"]) {
     test("blocks inconsistent user linked to " + table, async (t) => {
-        mockDb(t, {[table]: [account]});
+        mockDb(t, {user: [account], [table]: [account]});
         await assert.rejects(deletePatientAccount(account, credentials), {statusCode: 403});
     });
 }
@@ -96,7 +96,7 @@ test("protected deletion, CSRF, public reauthentication, cookie clearing and JWT
     mockDb(t, rows, (name, args) => {
         assert.equal(name, "delete_patient_account");
         assert.equal(args.p_user_id, account.user_id);
-        assert.match(args.p_expected_credentials, /^[0-9a-f]{64}$/);
+        assert.deepEqual(Object.keys(args), ["p_user_id"]);
         rows.user = [];
         return {data: {success: true, detached_appointments: 1, cancelled_appointments: 0}};
     });
@@ -157,13 +157,13 @@ test("a missing deletion RPC is reported without retrying the legacy overload or
 });
 
 test("a constraint rejecting detachment is a definite failure", async (t) => {
-    mockDb(t, {}, () => ({error: {code: "23503"}}));
+    mockDb(t, {user: [account]}, () => ({error: {code: "23503"}}));
     await assert.rejects(deletePatientAccount(account, credentials), {statusCode: 409});
 });
 
 test("RPC rejection or malformed response never reports success", async (t) => {
     let reply;
-    mockDb(t, {}, () => reply);
+    mockDb(t, {user: [account]}, () => reply);
     for (const [message, statusCode] of [["ACCOUNT_INVALID_DATA", 400], ["ACCOUNT_NOT_FOUND", 401],
         ["ACCOUNT_DELETE_FORBIDDEN", 403], ["unknown", 503]]) {
         reply = {error: {message}};

@@ -54,7 +54,13 @@ router.post("/login", authRateLimit, validate(loginSchema), login);
 router.post("/adminlogin", authRateLimit, validate(loginSchema), adminLogin);
 
 // Register
-router.post("/register", authRateLimit, validate(registerSchema), register);
+router.post(
+    "/register",
+    authRateLimit,
+    otpRateLimit,
+    validate(registerSchema),
+    register,
+);
 
 // Verify Phone
 router.post(
@@ -92,6 +98,7 @@ router.post(
     "/change-phone",
     protect,
     authRateLimit,
+    otpRateLimit,
     validate(changePhoneNumberSchema),
     changePhoneNumber,
 );

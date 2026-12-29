@@ -145,7 +145,8 @@ export const validateAppointmentDetails = async ({
         .eq("schedule_id", schedule_id)
         .eq("appointment_date", appointment_date)
         .eq("patient_phone", patient_phone)
-        .eq("patient_name", patient_name);
+        .eq("patient_name", patient_name)
+        .in("status", ["pending", "approved"]);
 
     if (appointmentId)
         duplicateQuery = duplicateQuery.neq("appointment_id", appointmentId);

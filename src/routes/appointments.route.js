@@ -1,5 +1,5 @@
 import express from "express";
-import {validate} from "../middlewares/validation.middleware.js";
+import {validate, validateQuery} from "../middlewares/validation.middleware.js";
 import {allowedTo, protect} from "../middlewares/auth.middleware.js";
 import {getAppointmentsInfo, getMyAppointments, getOneAppointmentInfo, getPendingAppointments} from "../controller/appointments/read.controller.js";
 import {createAppointment} from "../controller/appointments/create.controller.js";
@@ -9,8 +9,10 @@ import {
     getBookingSettingsInfo,
     updateBookingNumberStartInfo,
 } from "../controller/appointments/bookingSettings.controller.js";
+import {getAvailableAppointmentSlotsInfo} from "../controller/appointments/availability.controller.js";
 import {
     changeAppointmentsStatusSchema,
+    getAvailableAppointmentSlotsSchema,
     insertAppointmentSchema,
     updateAppointmentSchema,
     updateBookingSettingsSchema,
@@ -54,6 +56,13 @@ router
         allowedTo("admin"),
         validate(updateBookingSettingsSchema),
         updateBookingNumberStartInfo,
+    )
+
+    .get(
+        "/availability",
+        protect,
+        validateQuery(getAvailableAppointmentSlotsSchema),
+        getAvailableAppointmentSlotsInfo,
     )
 
     .get(

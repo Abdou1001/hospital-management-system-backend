@@ -112,3 +112,45 @@ export const updateBookingSettingsSchema = z
         ),
     })
     .strict();
+
+/* =========================
+   Availability Query Validation
+========================= */
+
+const CALENDAR_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+const isValidCalendarDate = (value) => {
+    const match = CALENDAR_DATE_PATTERN.exec(value);
+    if (!match) return false;
+
+    const [, year, month, day] = match.map(Number);
+    const utcDate = new Date(Date.UTC(year, month - 1, day));
+
+    return (
+        utcDate.getUTCFullYear() === year &&
+        utcDate.getUTCMonth() === month - 1 &&
+        utcDate.getUTCDate() === day
+    );
+};
+
+export const getAvailableAppointmentSlotsSchema = z
+    .object({
+        schedule_id: z.preprocess(
+            (value) =>
+                typeof value === "boolean" || value === null || value === ""
+                    ? undefined
+                    : value,
+            z.coerce
+                .number("معرف الدوام مطلوب")
+                .int("معرف الدوام يجب أن يكون عدداً صحيحاً")
+                .positive("معرف الدوام يجب أن يكون أكبر من صفر"),
+        ),
+        appointment_date: z
+            .string("تاريخ الموعد مطلوب")
+            .trim()
+            .refine(
+                isValidCalendarDate,
+                "تاريخ الموعد غير صالح، يجب أن يكون بصيغة YYYY-MM-DD",
+            ),
+    })
+    .strict();

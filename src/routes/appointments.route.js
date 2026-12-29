@@ -6,9 +6,14 @@ import {createAppointment} from "../controller/appointments/create.controller.js
 import {updateAppointment} from "../controller/appointments/update.controller.js";
 import {cancelAppointment, changeAppointmentsStatus} from "../controller/appointments/status.controller.js";
 import {
+    getBookingSettingsInfo,
+    updateBookingNumberStartInfo,
+} from "../controller/appointments/bookingSettings.controller.js";
+import {
     changeAppointmentsStatusSchema,
     insertAppointmentSchema,
     updateAppointmentSchema,
+    updateBookingSettingsSchema,
 } from "../validations/appointments.validation.js";
 import {uploadSingleImage} from "../middlewares/upload.middleware.js";
 import {appointmentCreateRateLimit} from "../middlewares/rateLimit.middleware.js";
@@ -35,6 +40,20 @@ router
         protect,
         allowedTo("admin", "reception"),
         getPendingAppointments,
+    )
+
+    .get(
+        "/booking-settings",
+        protect,
+        allowedTo("admin"),
+        getBookingSettingsInfo,
+    )
+    .patch(
+        "/booking-settings",
+        protect,
+        allowedTo("admin"),
+        validate(updateBookingSettingsSchema),
+        updateBookingNumberStartInfo,
     )
 
     .get(

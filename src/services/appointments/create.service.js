@@ -74,6 +74,10 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
         throw new ApiError("الطبيب المحدد لا يتوافق مع الدوام.", 400);
     }
 
+    if (error?.message?.includes("BOOKING_SETTINGS_NOT_FOUND")) {
+        throw new ApiError("إعدادات ترقيم الحجوزات غير مهيأة", 500);
+    }
+
     if (
         error?.code === "23505" &&
         error?.message?.includes("uq_appointment_schedule_date_booking_number")

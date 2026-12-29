@@ -92,3 +92,23 @@ export const changeAppointmentsStatusSchema = z.object({
 
     admin_notes: z.string().max(100, "ملاحظات الإدارة طويلة جدًا").optional(),
 });
+
+/* =========================
+   Update Booking Settings
+========================= */
+
+export const updateBookingSettingsSchema = z
+    .object({
+        booking_number_start: z.preprocess(
+            (value) =>
+                typeof value === "boolean" || value === null || value === ""
+                    ? undefined
+                    : value,
+            z.coerce
+                .number("رقم بداية الحجوزات مطلوب")
+                .int("رقم بداية الحجوزات يجب أن يكون عدداً صحيحاً")
+                .min(1, "رقم بداية الحجوزات يجب أن يكون 1 على الأقل")
+                .max(1000000, "رقم بداية الحجوزات كبير جداً"),
+        ),
+    })
+    .strict();

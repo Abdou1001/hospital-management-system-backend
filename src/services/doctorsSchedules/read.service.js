@@ -6,6 +6,13 @@ import {paginationResult} from "../../utils/pagination.js";
 import {getCache, setCache} from "../cache.service.js";
 import {getPublicImageUrl} from "../storage.service.js";
 import {getLinkedDoctor} from "../doctors/access.service.js";
+import {isDoctorBookingEffectivelyOpen} from "../doctors/booking.service.js";
+import {validateAppointmentBookingWindow} from "../appointments/bookingWindow.service.js";
+import {
+    OCCUPIED_APPOINTMENT_STATUSES,
+    calculateAvailableSlots,
+    isScheduleDayMatchingDate,
+} from "../appointments/appointment.helpers.js";
 
 const daysOrder = {
     "السبت": 1,
@@ -111,8 +118,156 @@ export const getDoctorsSchedulesInfo = async (queryParams) => {
     return {message: "تم جلب البيانات بنجاح", pagination, results: data, count};
 };
 
-/** Retrieves and orders all schedules belonging to one doctor. */
-export const getDoctorSchedulesInfo = async (id) => {
+/**
+ * Parses a positive integer identifier from route or query parameters.
+ *
+ * @param {string|number} value - Raw parameter value.
+ * @param {string} errorMessage - Localized validation message.
+ * @returns {number} Validated positive integer.
+ */
+const parsePositiveId = (value, errorMessage) => {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+        throw new ApiError(errorMessage, 400);
+    }
+    return parsed;
+};
+
+/**
+ * Sorts schedules in-place by Arabic weekday order then start time.
+ *
+ * @param {object[]} schedules - Schedule records.
+ * @returns {object[]} Sorted schedule records.
+ */
+const sortDoctorSchedules = (schedules) =>
+    schedules.sort((a, b) => {
+        const dayCompare = daysOrder[a.day_of_week] - daysOrder[b.day_of_week];
+        return dayCompare !== 0
+            ? dayCompare
+            : a.start_time.localeCompare(b.start_time);
+    });
+
+/**
+ * Retrieves schedules with live slot availability for a doctor on a given date.
+ *
+ * @param {number} doctorId - Validated doctor ID.
+ * @param {object} queryParams - Query parameters including appointment_date and optional schedule_id.
+ * @returns {Promise<{message: string, results: object[]}>}
+ */
+const getDoctorSchedulesWithAvailability = async (doctorId, queryParams) => {
+    const {appointment_date, schedule_id} = queryParams;
+
+    validateAppointmentBookingWindow(appointment_date);
+
+    const requestedScheduleId = schedule_id !== undefined && schedule_id !== ""
+        ? parsePositiveId(schedule_id, "معرف الدوام غير صالح")
+        : null;
+
+    const {data: doctor, error: doctorError} = await supabase
+        .from("doctor")
+        .select("doctor_id, status, is_hidden, is_booking_open, booking_reopen_at")
+        .eq("doctor_id", doctorId)
+        .maybeSingle();
+
+    if (doctorError) {
+        throw new ApiError("حدث خطأ أثناء جلب بيانات الطبيب", 500);
+    }
+
+    if (!doctor) {
+        throw new ApiError("الطبيب غير موجود", 404);
+    }
+
+    let schedulesQuery = supabase
+        .from("doctor_schedule")
+        .select("*")
+        .eq("doctor_id", doctorId);
+
+    if (requestedScheduleId !== null) {
+        schedulesQuery = schedulesQuery.eq("schedule_id", requestedScheduleId);
+    }
+
+    const {data: schedules, error: schedulesError} = await schedulesQuery;
+
+    if (schedulesError) {
+        throw new ApiError("حدث خطأ أثناء جلب أوقات دوام الطبيب", 500);
+    }
+
+    if (requestedScheduleId !== null && schedules.length === 0) {
+        throw new ApiError("الدوام غير موجود", 404);
+    }
+
+    const countsByScheduleId = new Map();
+
+    if (schedules.length > 0) {
+        const scheduleIds = schedules.map((schedule) => schedule.schedule_id);
+        const {data: activeAppointments, error: countError} = await supabase
+            .from("appointment")
+            .select("schedule_id")
+            .eq("doctor_id", doctorId)
+            .eq("appointment_date", appointment_date)
+            .in("schedule_id", scheduleIds)
+            .in("status", OCCUPIED_APPOINTMENT_STATUSES);
+
+        if (countError) {
+            throw new ApiError("حدث خطأ أثناء التحقق من عدد الحجوزات", 500);
+        }
+
+        for (const row of activeAppointments || []) {
+            countsByScheduleId.set(
+                row.schedule_id,
+                (countsByScheduleId.get(row.schedule_id) || 0) + 1,
+            );
+        }
+    }
+
+    const isDoctorAvailable =
+        doctor.status === "active" &&
+        !doctor.is_hidden &&
+        isDoctorBookingEffectivelyOpen(doctor);
+
+    sortDoctorSchedules(schedules);
+
+    const enrichedSchedules = schedules.map((schedule) => {
+        const isScheduleAvailable =
+            isDoctorAvailable &&
+            schedule.status === "active" &&
+            isScheduleDayMatchingDate(schedule.day_of_week, appointment_date);
+
+        return {
+            ...schedule,
+            appointment_date,
+            ...calculateAvailableSlots({
+                maxPatients: schedule.max_patients,
+                activeAppointmentsCount: countsByScheduleId.get(schedule.schedule_id) || 0,
+                isScheduleAvailable,
+            }),
+        };
+    });
+
+    return {
+        message: enrichedSchedules.length
+            ? "تم جلب أوقات دوام الطبيب بنجاح"
+            : "لا توجد أوقات دوام لهذا الطبيب",
+        results: enrichedSchedules,
+    };
+};
+
+/**
+ * Retrieves and orders all schedules belonging to one doctor.
+ *
+ * When `appointment_date` is provided, bypasses the static Redis cache and
+ * computes live remaining booking slots per schedule for that date.
+ *
+ * @param {string|number} id - Doctor ID.
+ * @param {object} [queryParams={}] - Optional query filters (`appointment_date`, `schedule_id`).
+ * @returns {Promise<{message: string, results: object[]}>}
+ */
+export const getDoctorSchedulesInfo = async (id, queryParams = {}) => {
+    if (queryParams?.appointment_date !== undefined && queryParams.appointment_date !== "") {
+        const doctorId = parsePositiveId(id, "معرف الطبيب غير صالح");
+        return getDoctorSchedulesWithAvailability(doctorId, queryParams);
+    }
+
     const cacheKey = CACHE_KEYS.DOCTOR_SCHEDULE(id);
     const cachedSchedules = await getCache(cacheKey);
 
@@ -129,12 +284,7 @@ export const getDoctorSchedulesInfo = async (id) => {
         throw new ApiError("حدث خطأ أثناء جلب أوقات دوام الطبيب", 500);
     }
 
-    schedules.sort((a, b) => {
-        const dayCompare = daysOrder[a.day_of_week] - daysOrder[b.day_of_week];
-        return dayCompare !== 0
-            ? dayCompare
-            : a.start_time.localeCompare(b.start_time);
-    });
+    sortDoctorSchedules(schedules);
 
     await setCache(cacheKey, schedules, CACHE_TTL.DOCTOR_SCHEDULE);
 

@@ -30,7 +30,10 @@ export const getDoctorsSchedulesInfo = AsyncHandler(async (req, res) => {
  * @access Public
  */
 export const getDoctorSchedulesInfo = AsyncHandler(async (req, res) => {
-    const {message, results} = await getDoctorSchedulesInfoService(req.params.id);
+    const {message, results} = await getDoctorSchedulesInfoService(
+        req.params.id,
+        req.query,
+    );
 
     res.status(200).json({
         status: "success",

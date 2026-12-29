@@ -77,6 +77,56 @@ export const assertScheduleDoctorMatch = ({doctor_id, schedule}) => {
     }
 };
 
+export const OCCUPIED_APPOINTMENT_STATUSES = ["pending", "approved"];
+
+/**
+ * Checks whether a schedule's Arabic weekday matches the given appointment date.
+ *
+ * @param {string} scheduleDayOfWeek - Stored Arabic day of week on the schedule.
+ * @param {string} appointmentDate - Calendar date in YYYY-MM-DD format.
+ * @returns {boolean} True when the calendar date falls on the schedule's weekday.
+ */
+export const isScheduleDayMatchingDate = (scheduleDayOfWeek, appointmentDate) => {
+    const appointmentDay = new Date(appointmentDate).toLocaleDateString(
+        "ar-SA",
+        {weekday: "long", timeZone: "UTC"},
+    );
+
+    return (
+        normalizeArabicDay(appointmentDay) ===
+        normalizeArabicDay(scheduleDayOfWeek)
+    );
+};
+
+/**
+ * Calculates remaining booking slots for a schedule on a specific date.
+ *
+ * Never returns a negative count and enforces schedule/doctor availability.
+ *
+ * @param {object} params - Capacity inputs.
+ * @param {number} params.maxPatients - Schedule maximum patient capacity.
+ * @param {number} params.activeAppointmentsCount - Occupied (pending/approved) count.
+ * @param {boolean} [params.isScheduleAvailable=true] - Whether booking rules allow new bookings.
+ * @returns {{max_patients: number, active_appointments_count: number, available_slots: number, is_available: boolean}}
+ */
+export const calculateAvailableSlots = ({
+    maxPatients,
+    activeAppointmentsCount,
+    isScheduleAvailable = true,
+}) => {
+    const normalizedMax = Math.max(0, Number(maxPatients) || 0);
+    const normalizedActive = Math.max(0, Number(activeAppointmentsCount) || 0);
+    const remaining = Math.max(0, normalizedMax - normalizedActive);
+    const availableSlots = isScheduleAvailable ? remaining : 0;
+
+    return {
+        max_patients: normalizedMax,
+        active_appointments_count: normalizedActive,
+        available_slots: availableSlots,
+        is_available: availableSlots > 0,
+    };
+};
+
 export const validateAppointmentDetails = async ({
     schedule,
     schedule_id,
@@ -85,15 +135,7 @@ export const validateAppointmentDetails = async ({
     appointment_date,
     appointmentId,
 }) => {
-    const appointmentDay = new Date(appointment_date).toLocaleDateString(
-        "ar-SA",
-        {weekday: "long", timeZone: "UTC"},
-    );
-
-    if (
-        normalizeArabicDay(appointmentDay) !==
-        normalizeArabicDay(schedule.day_of_week)
-    ) {
+    if (!isScheduleDayMatchingDate(schedule.day_of_week, appointment_date)) {
         throw new ApiError("الطبيب لا يداوم في هذا اليوم", 400);
     }
 
@@ -118,7 +160,7 @@ export const validateAppointmentDetails = async ({
         .select("*", {count: "exact", head: true})
         .eq("schedule_id", schedule_id)
         .eq("appointment_date", appointment_date)
-        .in("status", ["pending", "approved"]);
+        .in("status", OCCUPIED_APPOINTMENT_STATUSES);
 
     if (appointmentId)
         countQuery = countQuery.neq("appointment_id", appointmentId);

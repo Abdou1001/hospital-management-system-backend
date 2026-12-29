@@ -74,6 +74,13 @@ const createAppointmentWithBookingLock = async (appointmentData) => {
         throw new ApiError("الطبيب المحدد لا يتوافق مع الدوام.", 400);
     }
 
+    if (
+        error?.code === "23505" &&
+        error?.message?.includes("uq_appointment_schedule_date_booking_number")
+    ) {
+        throw new ApiError("حدث تعارض أثناء تخصيص رقم الحجز، يرجى المحاولة مرة أخرى", 409);
+    }
+
     const created = Array.isArray(data) ? data[0] : data;
     if (status === 0 || status >= 500 || (!error && !created)) {
         // The upload has a unique server-generated filename for this request.
